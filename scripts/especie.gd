@@ -24,6 +24,9 @@ var humedad := 1.0                ## 1 empapada, 0 seca
 var arboles: Array = [false, false, false, false]
 var manada: Array = []            ## Aliados: {zona, idx, radio}
 var tierra_completa := false
+var tribu := {}                   ## Estado de la aldea; lo arma Aldea.empacar()
+var tribu_completa := false
+var empacar := Callable()         ## Se llama antes de guardar, si hay una aldea abierta
 var hay_especie := false
 var ajustes := {"sonido": true, "musica": true, "vibrar": true}
 
@@ -58,6 +61,8 @@ func nueva(s := 0) -> void:
 	arboles = [false, false, false, false]
 	manada = []
 	tierra_completa = false
+	tribu = {}
+	tribu_completa = false
 	hay_especie = true
 	vida = vida_max()
 	_retratar("", "")
@@ -76,7 +81,7 @@ func nivel(m: String) -> int:
 
 # --- Lo que las mutaciones cambian ---
 func radio() -> float:
-	if etapa == "tierra":
+	if etapa != "mar":
 		return minf(Datos.RADIO_TIERRA + (gen_tierra - 1 + minf(avance / meta(), 1.0) * 0.8) * Datos.RADIO_TIERRA_GEN, Datos.RADIO_TIERRA_MAX)
 	var r := Datos.RADIO_INICIAL + (generacion - 1 + minf(avance / meta(), 1.0) * 0.8) * Datos.RADIO_POR_GENERACION
 	return minf(r, Datos.RADIO_MAX)
@@ -171,6 +176,36 @@ func salir_a_tierra() -> void:
 	vida = vida_max()
 	_retratar("", "Salió del mar y le crecieron patas")
 	guardar()
+
+
+func fundar_tribu() -> void:
+	if gen_tierra == 0:                # Si se saltó la tierra
+		gen_tierra = 1
+		genes = genes.duplicate()
+		genes["pares"] = 2
+	if not historia.is_empty():
+		historia[-1]["costumbres"] = costumbres
+	etapa = "tribu"
+	generacion += 1
+	avance = 0.0
+	costumbres = _ceros()
+	tribu = {}
+	_retratar("", "Se juntó alrededor del fuego")
+	guardar()
+
+
+## Pasa a la etapa que sigue sin completarla. Solo para probar el prototipo.
+func saltar_etapa() -> void:
+	if etapa == "mar":
+		terminada = true
+		salir_a_tierra()
+	elif etapa == "tierra":
+		tierra_completa = true
+		fundar_tribu()
+
+
+func escena() -> String:
+	return "res://escenas/%s.tscn" % {"mar": "oceano", "tierra": "tierra", "tribu": "aldea"}[etapa]
 
 
 # --- Costumbres ---
@@ -298,6 +333,8 @@ func completar_etapa() -> void:
 func guardar() -> void:
 	if not hay_especie:
 		return
+	if empacar.is_valid():
+		empacar.call()
 	var f := FileAccess.open(RUTA, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify({
@@ -306,7 +343,7 @@ func guardar() -> void:
 			"don": don, "avance": avance, "vida": vida, "lugar": [lugar.x, lugar.y],
 			"muertes": muertes, "terminada": terminada,
 			"etapa": etapa, "gen_tierra": gen_tierra, "humedad": humedad, "arboles": arboles,
-			"manada": manada, "tierra_completa": tierra_completa,
+			"manada": manada, "tierra_completa": tierra_completa, "tribu": tribu, "tribu_completa": tribu_completa,
 		}))
 
 
@@ -341,6 +378,8 @@ func cargar() -> bool:
 	arboles = d.get("arboles", [false, false, false, false])
 	manada = d.get("manada", [])
 	tierra_completa = d.get("tierra_completa", false)
+	tribu = d.get("tribu", {})
+	tribu_completa = d.get("tribu_completa", false)
 	hay_especie = true
 	return true
 

@@ -14,6 +14,9 @@ Para ahorrar: leer solo los archivos de la tarea. No abrir `arte/`, `sonido/` ni
 - Tierra: `tierra.gd` (partida), `terreno.gd` (suelo, charcas, repisas, plantas), `andante.gd` (física de caminar y saltar),
   `bestia.gd` (seres), `cuerpo_tierra.gd` (patas y mutaciones de tierra), `hud_tierra.gd`, `controles_tierra.gd`,
   `sombreadores/tierra.gdshader`.
+- Tribu: `datos_tribu.gd` (números y textos), `aldea.gd` (simulación, dibujo y guardado), `aldeano.gd` (inteligencia),
+  `comarca.gd` (mapa, recursos, caminos, niebla), `cuerpo_arriba.gd`, `hud_aldea.gd`, `coro.gd`, `demo_tribu.gd`,
+  `sombreadores/aldea.gdshader`, `herramientas/generar_arte_aldea.py`.
 - `scripts/demostracion.gd`: animación de cada mutación y don; una función `_clave()` por cada uno.
 - `scripts/hud.gd`: barras y ventanas. `controles.gd`: táctil. `interfaz.gd`: estilo. `menu.gd`, `linaje.gd`, `retrato.gd`.
 
@@ -21,6 +24,8 @@ Para ahorrar: leer solo los archivos de la tarea. No abrir `arte/`, `sonido/` ni
 - Diseño original: inspirarse en el género, sin copiar nombres, criaturas, editor ni interfaz de otros juegos.
 - `Datos.MUTACIONES[m]["etapa"]`: sin valor es del mar, `tierra` o `ambas`.
 - Una mutación nueva: entrada en `Datos.MUTACIONES`, su efecto en `especie.gd`, su dibujo en `cuerpo.gd` y su animación en `demostracion.gd`.
+- Una tradición nueva: `DatosTribu.TRADICIONES`, su efecto en `aldea.gd` (buscar `trad(`) y su animación en `demo_tribu.gd`.
+- El estado de la tribu vive en `Especie.tribu`: lo que se agregue va en `Aldea.empacar()` y `_desempacar()`.
 - Una costumbre nueva: `Datos.COSTUMBRES`, `Datos.PESOS` y un `Especie.anotar()` donde ocurra.
 - Todo se dibuja en coordenadas enteras, sin suavizado, para que siga siendo pixel art.
 - En la partida, nada de `Button`: solo atiende un dedo. Va en `controles.gd`. En ventanas sí se usa.
@@ -33,6 +38,8 @@ Ver los comandos en LEEME.md. Todo debe terminar en `Fallos: 0`. El bot debe com
 
 En tierra el bot debe tardar de 8 a 25 minutos y morir de 0 a 5 veces.
 
+En la tribu el bot debe completar la etapa en 5 a 12 días con los tres estilos.
+
 ## Estado
-Mar y tierra jugables. Sigue la tribu: la manada se junta alrededor del fuego. Pendiente: nombre definitivo, anuncios y
-compra para quitarlos.
+Mar, tierra y tribu jugables. René probó mar y tierra: fluidas y con dificultad a su gusto; no cambiarlas sin que lo pida.
+Sigue la ciudad. Pendiente: nombre definitivo, quitar el botón de saltar etapa, anuncios y compra para quitarlos.

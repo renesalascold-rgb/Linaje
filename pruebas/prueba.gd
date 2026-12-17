@@ -191,6 +191,7 @@ func _ready() -> void:
 	ok(true, "el cuerpo con todas las mutaciones al máximo se dibuja")
 
 	await tierra()
+	await tribu()
 	Especie.borrar()
 	print("Fallos: %d" % fallos)
 	get_tree().quit(1 if fallos else 0)
@@ -364,3 +365,173 @@ func tierra() -> void:
 	t.cuerpo.cambiar(Especie.genes, 11.0)
 	await cuadros(10)
 	ok(Especie.opciones().is_empty() and Especie.genes_con({"mutacion": "", "costumbre": ""}) == Especie.genes, "con todo al máximo solo crece")
+
+
+# --- Tribu ---
+var a: Aldea
+
+func correr(s: float) -> void:
+	for i in int(s * 20.0):
+		a._paso(0.05)
+
+
+func abrir_aldea() -> void:
+	if a:
+		a.queue_free()
+		await get_tree().process_frame
+	a = load("res://escenas/aldea.tscn").instantiate()
+	add_child(a)
+	await cuadros(2)
+
+
+func lugar(t2: String) -> Vector2:
+	for k in 300:
+		var q := a.comarca.hogar + Vector2.from_angle(k * 0.83) * (50.0 + k * 0.4)
+		if a.se_puede(t2, q):
+			return q
+	return Vector2.INF
+
+
+func tribu() -> void:
+	if t:
+		t.queue_free()
+		t = null
+	print("Comarca")
+	var malas := 0
+	var pobres := 0
+	for s in range(1, 31):
+		var m := Comarca.new(s * 7919)
+		for c in m.clanes:
+			malas += int(m.camino(m.hogar, c).is_empty())
+		for x in [["arbol", 12], ["arbusto", 7], ["roca", 4]]:
+			var n := m.nodos.filter(func(q): return q["tipo"] == x[0] and q["p"].distance_to(m.hogar) < 240.0 and not m.camino(m.hogar, q["p"]).is_empty()).size()
+			pobres += int(n < x[1])
+	ok(malas == 0, "30 comarcas con camino a los 4 clanes (malas: %d)" % malas)
+	ok(pobres == 0, "todas tienen recursos cerca (pobres: %d)" % pobres)
+
+	print("De la tierra a la tribu")
+	Especie.nueva(41)
+	Especie.saltar_etapa()
+	ok(Especie.etapa == "tierra", "saltar etapa lleva a la tierra")
+	Especie.manada = [{"zona": 0, "idx": 1, "radio": 5.0}]
+	Especie.saltar_etapa()
+	ok(Especie.etapa == "tribu" and Especie.escena().ends_with("aldea.tscn"), "y luego a la tribu")
+	await abrir_aldea()
+	a.set_process(false)
+	a.otros = a.otros.filter(func(x): return x.oficio == "vecino")
+	ok(a.poblacion() == 6 and a.con_oficio("guardian").size() == 1, "empieza con 6 y la manada cuida")
+
+	print("Trabajo")
+	for k in 3:
+		a.repartir("recolector", 1)
+	a.repartir("lenador", 1)
+	a.repartir("cantero", 1)
+	ok(a.con_oficio("libre").size() == 1 and a.repartir("cantor", 1) and not a.repartir("cantor", 1), "reparte oficios hasta que no hay libres")
+	a.repartir("cantor", -1)
+	var c0: float = a.recursos["comida"]
+	correr(45.0)
+	ok(a.recursos["comida"] > c0 and a.recursos["madera"] > 30.0 and a.recursos["piedra"] > 0.0, "juntan comida, madera y piedra")
+	a.recursos = {"comida": 70.0, "madera": 80.0, "piedra": 80.0}
+	ok(not a.construir("choza", a.comarca.hogar), "no deja construir encima del fuego")
+	var lug := lugar("choza")
+	ok(a.construir("choza", lug) and a.recursos["madera"] == 56.0, "construir cobra los materiales")
+	correr(30.0)
+	ok(a.cuantos("choza") == 1 and a.cupo() == DatosTribu.CUPO_INICIAL + 4, "los libres levantan la choza y suma cupo")
+	a.construir("huerto", lugar("huerto"))
+	correr(25.0)
+	ok(a.cuantos("huerto") == 1, "el huerto queda listo")
+	a.recursos["madera"] = 0.0
+	for x in a.con_oficio("lenador"):
+		x.cambiar_oficio("libre")
+	correr(40.0)
+	ok(a.fuego < 60.0, "sin madera el fuego se apaga")
+	a.recursos["madera"] = 60.0
+
+	print("Noche y peleas")
+	a.tiempo = DatosTribu.DIA * 0.65
+	correr(4.0)
+	ok(a.es_noche() and a.otros.any(func(x): return x.oficio == "fiera"), "de noche llegan fieras")
+	var d0 := a.dia
+	a.recursos["comida"] = 80.0
+	correr(DatosTribu.DIA * 0.36)
+	ok(a.dia == d0 + 1 and a.viva, "amanece y la tribu sigue")
+	a.clanes[2]["amistad"] = 10.0
+	a.incursion(2)
+	ok(a.otros.any(func(x): return x.oficio == "saqueador"), "un clan hostil manda una incursión")
+	var am: float = a.clanes[2]["amistad"]
+	for x in a.otros:
+		if x.oficio == "saqueador":
+			a._herir(x, 999.0, null)
+	ok(a.clanes[2]["amistad"] > am, "rechazarla gana respeto")
+
+	print("Clanes")
+	a.recursos["comida"] = 80.0
+	am = a.clanes[0]["amistad"]
+	ok(a.regalar(0) and a.clanes[0]["amistad"] > am and not a.regalar(0), "un regalo suma amistad y tiene espera")
+	ok(not a.visitar(1), "sin cantores no hay visita")
+	while a.con_oficio("libre").size() < 2:
+		a.nacer()
+	a.repartir("cantor", 1)
+	a.repartir("cantor", 1)
+	ok(a.visitar(1), "los cantores salen de visita")
+	for x in a.con_oficio("cantor"):
+		x.pos = a.comarca.clanes[1] + Vector2(15, 15)
+	correr(1.0)
+	ok(a.congelado and a.panel.get_children().any(func(x): return x is Coro), "al llegar empieza el coro")
+	var c := a.panel.get_children().filter(func(x): return x is Coro)[0] as Coro
+	c.set_process(false)
+	var total := 0.0
+	for n in c.notas:
+		c.t = n["t"] + 0.02
+		c.cantar()
+	total = c.puntos / c.notas.size()
+	ok(total > 0.99, "tocar a tiempo da perfecto (%.2f)" % total)
+	am = a.clanes[1]["amistad"]
+	c.termino.emit(total)
+	ok(a.clanes[1]["amistad"] > am + 5.0 and not a.congelado, "el coro gana amistad")
+	var gu := a.con_oficio("guardian").size()
+	a.ganar_amistad(1, 100.0)
+	ok(a.clanes[1]["estado"] == "aliado" and a.con_oficio("guardian").size() == gu + 2, "con 100 se vuelve aliado y manda gente")
+	for k in 4:
+		a.nacer("guerrero")
+	ok(a.atacar(0), "se puede atacar")
+	for x in a.con_oficio("guerrero"):
+		x.pos = a.comarca.clanes[0] + Vector2(20, 0)
+	for x in a.otros:
+		if x.bando == 1:
+			x.muerto = true
+	correr(8.0)
+	ok(a.clanes[0]["estado"] == "dominado", "sin defensores el clan queda dominado")
+
+	print("Consejo y guardado")
+	a.costumbres["canto"] = 60
+	var ops := a.opciones()
+	ok(ops.size() == 3 and "canto" in DatosTribu.TRADICIONES[ops[0]["tradicion"]]["de"], "el consejo propone según las costumbres")
+	var v0: float = a.gente[0].vida_max
+	a.adoptar("pieles")
+	ok(a.trad("pieles") == 1 and a.gente[0].vida_max > v0, "una tradición cambia a la gente")
+	for x in DatosTribu.TRADICIONES:
+		var de := DemoTribu.crear(x, Vector2(92, 54))
+		if not de.has_method("_" + x):
+			ok(false, "falta la animación de " + x)
+		de.free()
+	var g := a.poblacion()
+	var e := a.edificios.size()
+	Especie.guardar()
+	Especie.tribu = {}
+	ok(Especie.cargar() and Especie.etapa == "tribu", "la tribu se guarda")
+	await abrir_aldea()
+	ok(a.poblacion() == g and a.edificios.size() == e and a.clanes[1]["estado"] == "aliado" and a.clanes[0]["estado"] == "dominado" and a.trad("pieles") == 1, "y se recupera igual")
+	for x in a.clanes:
+		x["estado"] = "aliado"
+	a._misiones()
+	ok(a.completa and Especie.tribu_completa, "con los 4 clanes se completa la etapa")
+	a.panel.cerrar()
+	for x in a.gente:
+		x.muerto = true
+	a.congelado = false
+	correr(1.0)
+	ok(not a.viva, "si no queda nadie, se pierde")
+	a.panel.cerrar()
+	Especie.empacar = Callable()
+	a.queue_free()

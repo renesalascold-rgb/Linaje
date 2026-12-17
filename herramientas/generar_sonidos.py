@@ -71,6 +71,16 @@ y = y/np.abs(y).max()*.7
 with wave.open('/tmp/mar.wav', 'wb') as w: w.setnchannels(1); w.setsampwidth(2); w.setframerate(R); w.writeframes((y*32767).astype('<i2').tobytes())
 subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', '/tmp/mar.wav', '-c:a', 'libvorbis', '-q:a', '3', f'{D}/mar.ogg'], check=True)
 
+# Tribu (con su propia semilla, para no cambiar los demás sonidos)
+rng = np.random.default_rng(11)
+guarda('talar', junta((0, tono(barrido(330, 190, .06), .06, 5, (1, .5, .4))), (0, .7*ruido(.05, 3000))), .4)
+guarda('picar', junta((0, tono(1250, .09, 6, (1, .6, .5))), (0, .6*ruido(.04, 6000))), .32)
+guarda('construir', junta(*[(i*.11, junta((0, tono(barrido(240+30*i, 150, .08), .08, 5, (1, .5, .4))), (0, .5*ruido(.05, 2500)))) for i in range(3)]), .5)
+guarda('nace', junta((0, tono(barrido(500, 900, .12), .12, 3)), (.12, tono(barrido(700, 1150, .14), .14, 3))), .4)
+guarda('tambor', junta((0, tono(barrido(170, 85, .22), .22, 5, (1, .4, .15))), (0, .35*ruido(.04, 1800))), .6)
+guarda('tambor_guerra', junta(*[(d, junta((0, tono(barrido(120, 62, .34), .34, 4, (1, .5, .25))), (0, .4*ruido(.06, 1400)))) for d in (0, .26, .39, .78, 1.04, 1.17)]), .85)
+rng = np.random.default_rng(3)
+
 # Música de tierra: pulso suave, bajo y una melodía pentatónica que respira
 S = 48; n = R*S; y = np.zeros(n)
 ac = [(110, 165, 220, 262), (131, 196, 262, 330), (98, 147, 196, 294), (110, 165, 247, 330)]
@@ -90,3 +100,27 @@ for k in range(44):
 y = y/np.abs(y).max()*.7
 with wave.open('/tmp/tierra.wav', 'wb') as w: w.setnchannels(1); w.setsampwidth(2); w.setframerate(R); w.writeframes((y*32767).astype('<i2').tobytes())
 subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', '/tmp/tierra.wav', '-c:a', 'libvorbis', '-q:a', '3', f'{D}/tierra.ogg'], check=True)
+
+# Música de la tribu: tambores de mano, un bajo redondo y flauta
+rng = np.random.default_rng(21)
+S = 48; n = R*S; y = np.zeros(n)
+def flauta(f, s):
+    x = t(s); v = f*(1+.006*np.sin(2*np.pi*5*x)*np.minimum(x/.2, 1)); fase = 2*np.pi*np.cumsum(v)/R
+    e = np.minimum(x/.05, 1)*np.minimum((s-x)/.09, 1)
+    return (np.sin(fase)+.18*np.sin(2*fase)+.06*np.sin(3*fase))*e
+golpe = tono(barrido(150, 78, .25), .25, 5, (1, .35, .12)); palma = ruido(.05, 3800, 6)
+P = .375
+for c in range(32):
+    for q, v in ((0, 1), (1.5, .55), (2, .8), (3, .5)): suma((c*4+q)*P, .20*v*golpe)
+    for q in (1, 2.5, 3.5): suma((c*4+q)*P, .030*palma)
+    f = (98, 98, 131, 110)[(c//2) % 4]; suma(c*4*P, .13*tono(f, 1.1, 3, (1, .4, .1))); suma((c*4+2.5)*P, .08*tono(f*1.5, .6, 4, (1, .3)))
+esc = (392, 440, 523, 587, 659, 784); p = 2; i = 0.
+while i < S-2:
+    if int(i/6) % 4 == 3: i += 1.5; continue
+    d = rng.choice([.375, .75, .75, 1.125]); p = int(np.clip(p+rng.integers(-2, 3), 0, 5)); suma(i, .075*flauta(esc[p], d*.95)); suma(i+.28, .02*flauta(esc[p], d*.9)); i += d
+for k in range(8):
+    x = t(7.); e = np.sin(np.linspace(0, np.pi, len(x)))
+    for f in ((196, 247, 294), (196, 262, 330), (220, 262, 330), (196, 247, 294))[k % 4]: suma(k*6, .022*e*np.sin(2*np.pi*f*x))
+y = y/np.abs(y).max()*.7
+with wave.open('/tmp/tribu.wav', 'wb') as w: w.setnchannels(1); w.setsampwidth(2); w.setframerate(R); w.writeframes((y*32767).astype('<i2').tobytes())
+subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', '/tmp/tribu.wav', '-c:a', 'libvorbis', '-q:a', '3', f'{D}/tribu.ogg'], check=True)

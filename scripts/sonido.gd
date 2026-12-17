@@ -2,7 +2,8 @@ extends Node
 ## Autoload "Sonido": efectos y música. Los archivos están en sonido/ y se pueden cambiar por otros con el mismo nombre.
 
 const NOMBRES := ["toque", "brote", "comer", "impulso", "golpe", "embestida", "alarma", "lista", "evolucion", "muerte", "fuente", "antiguo", "don_destello", "don_esporas", "don_remolino", "don_descarga",
-	"salto", "aterriza", "mordida", "canto", "responde", "unirse"]
+	"salto", "aterriza", "mordida", "canto", "responde", "unirse",
+	"talar", "picar", "construir", "nace", "tambor", "tambor_guerra"]
 var _clips := {}
 var _voces: Array[AudioStreamPlayer] = []
 var _i := 0

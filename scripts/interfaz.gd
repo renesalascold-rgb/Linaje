@@ -81,3 +81,43 @@ static func margenes(v: Vector2) -> Vector2:
 		return Vector2.ZERO
 	var k := v.x / w.x
 	return Vector2(clampf(s.position.x * k, 0.0, 40.0), clampf((w.x - s.end.x) * k, 0.0, 40.0))
+
+
+# --- Íconos de 8x8 dibujados con letras. Cada letra es un color de PALETA ---
+const PALETA := {"k": Color("0a0c18"), "w": Color("eafff8"), "r": Color("ff7fa8"), "g": Color("6fcf7f"), "m": Color("c98a5a"), "n": Color("8a5a40"), "a": Color("b4c2e0"), "b": Color("66719a"),
+	"y": Color("ffd166"), "o": Color("ff7a3d"), "p": Color("ffa8e0"), "t": Color("7df3e1"), "v": Color("a98bff")}
+const ICONOS := {
+	"comida": ["...g....", "..g.gg..", ".rr.....", "rrwr.rr.", "rrrrrrwr", ".rr.rrrr", ".....rr.", "........"],
+	"madera": ["........", ".nnnnn..", "nmmmmym.", "nmmmymym", "nnnnmymm", "mmmmmym.", ".nnnnn..", "........"],
+	"piedra": ["........", "..aaa...", ".awaaa..", "aaaaaab.", "aaaabbb.", "abbbbbb.", ".bbbbb..", "........"],
+	"gente": ["..tt....", ".tttt...", ".twtw.t.", ".tttt.t.", "..tt.tt.", ".tttttt.", "..ttt...", "..t.t..."],
+	"lanza": ["......ww", ".....www", "....mww.", "...m....", "..m.....", ".m......", "m.......", "........"],
+	"nota": ["...pppp.", "...p..p.", "...p..p.", "...p..p.", ".ppp.pp.", "pppp.pp.", ".pp.....", "........"],
+	"fuego": ["...o....", "...oo...", "..ooo.o.", ".ooyooo.", ".oyyyoo.", ".oywyyo.", "..yyyo..", "........"],
+	"cara": ["..yyyy..", ".yyyyyy.", "yykyykyy", "yyyyyyyy", "ykyyyyky", "yykkkkyy", ".yyyyyy.", "..yyyy.."],
+	"triste": ["..aaaa..", ".aaaaaa.", "aakaakaa", "aaaaaaaa", "aakkkkaa", "akaaaaka", ".aaaaaa.", "..aaaa.."],
+	"casa": ["...mm...", "..mmmm..", ".mmmmmm.", "mmmmmmmm", ".aaaaaa.", ".aakkaa.", ".aakkaa.", "........"],
+	"martillo": [".aaaa...", ".aaaaa..", ".aaaa...", "...m....", "...m....", "...m....", "...m....", "........"],
+	"bandera": ["mrrrrr..", "mrrrrrr.", "mrrrrr..", "m.......", "m.......", "m.......", "m.......", "........"],
+	"luna": ["..www...", ".www....", "www.....", "www.....", "www...w.", ".wwwww..", "..www...", "........"],
+	"sol": ["...y....", ".y...y..", "...yy...", "y.yyyy.y", "..yyyy..", "...yy...", ".y...y..", "...y...."],
+	"libro": [".vv.vv..", "vwwvwwv.", "vwwvwwv.", "vwwvwwv.", "vwwvwwv.", "vvvvvvv.", "........", "........"],
+	"corazon": [".pp.pp..", "ppppppp.", "ppppppp.", ".ppppp..", "..ppp...", "...p....", "........", "........"],
+}
+
+static func icono(ci: CanvasItem, p: Vector2, n: String, k := 1.0) -> void:
+	p = p.round()
+	for y in 8:
+		var f: String = ICONOS[n][y]
+		for x in 8:
+			if f[x] != ".":
+				ci.draw_rect(Rect2(p + Vector2(x, y) * k, Vector2(k, k)), PALETA[f[x]])
+
+
+static func con_icono(n: String, k := 1.0) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(9, 8) * k
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	c.draw.connect(func(): icono(c, Vector2.ZERO, n, k))
+	return c

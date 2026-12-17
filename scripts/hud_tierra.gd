@@ -7,6 +7,9 @@ func _crear_controles() -> Controles:
 
 
 func _al_empezar() -> void:
+	if Especie.tierra_completa:
+		avisar("Tu manada ya puede fundar una tribu: ábrelo en la pausa", 7.0)
+		return
 	if Especie.gen_tierra == 1 and Especie.avance < 1.0:
 		_vistos["peligro"] = false
 		avisar("Tu especie respira aire por primera vez", 4.5)
@@ -77,5 +80,5 @@ func abrir_final() -> void:
 	v.add_child(Interfaz.rotulo(Especie.nombre()))
 	var t := Especie.totales_tierra()
 	v.add_child(Interfaz.rotulo("%d generaciones · %d presas · %d cantos · manada de %d" % [Especie.generacion, t["caza"], t["canto"], Especie.manada.size()], Interfaz.SUAVE))
-	v.add_child(Interfaz.rotulo("Empiezan a juntarse alrededor del fuego. Sigue la tribu.", Interfaz.SUAVE))
-	_fila(v, [Interfaz.boton("Ver linaje", _ver_linaje, false, 80), Interfaz.boton("Seguir", cerrar, true, 90)])
+	v.add_child(Interfaz.rotulo("Empiezan a juntarse alrededor del fuego.", Interfaz.SUAVE))
+	_fila(v, [Interfaz.boton("Seguir aquí", cerrar, false, 80), Interfaz.boton("Fundar la tribu", a_tribu, true, 100)])

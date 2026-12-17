@@ -55,6 +55,20 @@ func _ready() -> void:
 				_jugar(), true, 120)
 			t2.size_flags_horizontal = SIZE_SHRINK_CENTER
 			v.add_child(t2)
+		elif Especie.etapa == "tierra" and Especie.tierra_completa:
+			var t3 := Interfaz.boton("Fundar la tribu", func():
+				Especie.fundar_tribu()
+				_jugar(), true, 120)
+			t3.size_flags_horizontal = SIZE_SHRINK_CENTER
+			v.add_child(t3)
+		elif Especie.etapa != "tribu":
+			# Solo mientras es prototipo: quitar antes de publicar
+			var t4 := Interfaz.boton("Saltar a la tierra" if Especie.etapa == "mar" else "Saltar a la tribu", Callable(), false, 120)
+			for c in t4.pressed.get_connections():
+				t4.pressed.disconnect(c["callable"])
+			t4.pressed.connect(_saltar.bind(t4))
+			t4.size_flags_horizontal = SIZE_SHRINK_CENTER
+			v.add_child(t4)
 	else:
 		h.add_child(Interfaz.boton("Empezar", _nueva, true, 96))
 	Sonido.musica("mar")
@@ -72,7 +86,7 @@ func _process(delta: float) -> void:
 
 
 func _jugar() -> void:
-	get_tree().change_scene_to_file("res://escenas/tierra.tscn" if Especie.etapa == "tierra" else "res://escenas/oceano.tscn")
+	get_tree().change_scene_to_file(Especie.escena())
 
 
 func _nueva() -> void:
@@ -96,6 +110,16 @@ func _otra(b: Button) -> void:
 		b.text = "Otra especie"
 		b.add_theme_color_override("font_color", Interfaz.TINTA)
 		b.add_theme_color_override("font_hover_color", Interfaz.TINTA)
+
+
+func _saltar(b: Button) -> void:
+	Sonido.tocar("toque")
+	if b.has_meta("seguro"):
+		Especie.saltar_etapa()
+		_jugar()
+		return
+	b.set_meta("seguro", true)
+	b.text = "¿Seguro? No se regresa"
 
 
 func _linaje() -> void:

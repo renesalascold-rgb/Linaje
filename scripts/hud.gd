@@ -47,7 +47,7 @@ func _crear_controles() -> Controles:
 
 
 func _al_empezar() -> void:
-	if Especie.terminada:
+	if Especie.terminada and Especie.etapa == "mar":
 		avisar("Tu especie ya puede salir a la tierra: ábrelo en la pausa", 7.0)
 	if Especie.generacion == 1 and Especie.avance < 1.0:
 		avisar("Come lo que brilla y a los más chicos que tú", 6.0)
@@ -292,6 +292,8 @@ func abrir_pausa() -> void:
 	_fila(v, [Interfaz.boton("Ver linaje", _ver_linaje, false, 70), Interfaz.boton("Seguir", cerrar, true, 70), Interfaz.boton("Salir", _al_menu, false, 70)])
 	if Especie.etapa == "mar" and Especie.terminada:
 		_fila(v, [Interfaz.boton("Salir a la tierra", a_tierra, true, 110)])
+	if Especie.etapa == "tierra" and Especie.tierra_completa:
+		_fila(v, [Interfaz.boton("Fundar la tribu", a_tribu, true, 110)])
 	_fila(v, [_interruptor("Sonido", "sonido"), _interruptor("Música", "musica"), _interruptor("Vibrar", "vibrar")])
 
 
@@ -327,6 +329,13 @@ func abrir_final() -> void:
 	v.add_child(Interfaz.rotulo("%d generaciones · %d presas · %d brotes · %d escapes" % [Especie.generacion, t["caza"], t["pasto"], t["huida"]], Interfaz.SUAVE))
 	v.add_child(Interfaz.rotulo("Le están saliendo patas. Puedes irte ahora o después, desde la pausa.", Interfaz.SUAVE))
 	_fila(v, [Interfaz.boton("Seguir nadando", cerrar, false, 90), Interfaz.boton("Salir a la tierra", a_tierra, true, 100)])
+
+
+func a_tribu() -> void:
+	(o as Tierra)._apuntar_manada()
+	Especie.fundar_tribu()
+	get_tree().paused = false
+	get_tree().change_scene_to_file(Especie.escena())
 
 
 func a_tierra() -> void:
