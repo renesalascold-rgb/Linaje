@@ -980,14 +980,6 @@ func tropas() -> void:
 	s.desempacar(vuelta, {})
 	ok(s.marchas.size() == vuelta["marchas"].size() and typeof(s.marchas[0]["tropas"][0]["n"]) == TYPE_INT, "las marchas se guardan")
 
-	vuelta = JSON.parse_string(JSON.stringify(s.empacar()))      # Como las guardaba la 0.6.0
-	vuelta.erase("guardia")
-	for x in vuelta["marchas"]:
-		x.erase("espera")
-	s.desempacar(vuelta, {})
-	meses(3)
-	ok(s.guardia and s.marchas.is_empty(), "una partida de la 0.6.0 sigue igual")
-
 	print("Consejos")
 	s.marchas.clear()
 	m.hechos.clear()
@@ -1023,6 +1015,14 @@ func tropas() -> void:
 	await cuadros(2)
 	m.panel.cerrar()
 	ok(Consejero.consejos(m).all(func(x): return Interfaz.ICONOS.has(x["icono"])), "todos los consejos tienen ícono")
+
+	vuelta = JSON.parse_string(JSON.stringify(s.empacar()))      # Como las guardaba la 0.6.0
+	vuelta.erase("guardia")
+	for x in vuelta["marchas"]:
+		x.erase("espera")
+	s.desempacar(vuelta, {})
+	meses(3)
+	ok(s.guardia and s.marchas.is_empty(), "una partida de la 0.6.0 sigue igual")
 
 	print("Práctica")
 	Especie.guardar()
