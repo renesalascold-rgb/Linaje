@@ -61,7 +61,7 @@ func _ready() -> void:
 		res[q] = res.get(q, 0) + 1
 		total += seg
 		if ver:
-			print("%2d %-10s %4.1f min ciclo %d rastros %d muertes %d lumen %d partes %s colonias %d vida %d apagadas %d pueblos %s  %s" % [k + 1, q, seg / 60.0, g.ciclo, g.rastros.filter(func(r): return r["hallado"]).size(), g.muertes, g.nave["lumen"], str(g.nave["partes"].values()),
+			print("%2d %-8s %-10s %4.1f min ciclo %d rastros %d muertes %d lumen %d partes %s colonias %d vida %d apagadas %d pueblos %s  %s" % [k + 1, g.forma, q, seg / 60.0, g.ciclo, g.rastros.filter(func(r): return r["hallado"]).size(), g.muertes, g.nave["lumen"], str(g.nave["partes"].values()),
 				g.colonias().size(), g.vida_max(), g.estrellas.filter(func(e): return e["luz"] <= 0.0).size(), str(g.pueblos.map(func(p): return int(p["rel"]) if p["vivo"] else -999)), str(cuenta)])
 			print("      trabas ", atascos)
 			if not ganada:
@@ -180,6 +180,8 @@ func _juntar() -> void:
 
 
 func _ir_a(p: Dictionary) -> bool:
+	if p.is_empty():
+		return false
 	var t := 0.0
 	while t < 60.0 and not v.caida:
 		t += PASO

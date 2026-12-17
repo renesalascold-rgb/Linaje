@@ -5,7 +5,7 @@ config_version=5
 
 config/name="Linaje"
 config/description="Evolución en un mar que brilla. Etapas: el mar, la tierra y la tribu."
-config/version="0.6.2"
+config/version="0.7.0"
 run/main_scene="res://escenas/menu.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 boot_splash/bg_color=Color(0.027, 0.039, 0.094, 1)

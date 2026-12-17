@@ -1445,10 +1445,13 @@ func _al_acabar(ganaste: bool, como: String) -> void:
 		d.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		v.add_child(d)
 		v.add_child(Interfaz.rotulo("%s ganó en el año %d con %d regiones y %d inventos." % [o.s.nac[0]["nombre"], o.s.ano(), o.s.regiones_de(0).size(), o.s.nac[0]["inventos"].size()]))
-		v.add_child(Interfaz.rotulo("La siguiente etapa será el espacio.", Interfaz.SUAVE))
-		_fila(v, [Interfaz.boton("Ver linaje", _ver_linaje, false, 80), Interfaz.boton("Seguir gobernando", func():
+		v.add_child(Interfaz.rotulo("Tu mundo ya puede salir a las estrellas.", Interfaz.SUAVE))
+		_fila(v, [Interfaz.boton("Ver linaje", _ver_linaje, false, 70), Interfaz.boton("Seguir gobernando", func():
 			o.seguir()
-			cerrar(), true, 110)])
+			cerrar(), false, 100), Interfaz.boton("Despegar", func():
+			Especie.despegar()
+			get_tree().paused = false
+			get_tree().change_scene_to_file(Especie.escena()), true, 80)])
 		return
 	Sonido.tocar("muerte")
 	var g: Dictionary = o.s.nac[o.s.ganador]

@@ -18,7 +18,7 @@ var vida := 100.0
 var lugar := Vector2.ZERO     ## Donde reaparece (inicio o última fuente)
 var muertes := 0
 var terminada := false            ## Completó el mar
-var etapa := "mar"                ## "mar", "tierra", "tribu" o "ciudad"
+var etapa := "mar"                ## "mar", "tierra", "tribu", "ciudad" o "espacio"
 var gen_tierra := 0               ## Generaciones vividas en tierra (0 si sigue en el mar)
 var humedad := 1.0                ## 1 empapada, 0 seca
 var arboles: Array = [false, false, false, false]
@@ -30,6 +30,10 @@ var tribu_dias: Array = []         ## Los últimos amaneceres, para poder regres
 var nacion := {}                   ## Estado de la etapa de la ciudad; lo arma MapaNaciones.empacar()
 var nacion_anos: Array = []        ## Los últimos años, para poder regresar si pierdes
 var nacion_completa := false
+var espacio := {}                  ## Estado de la etapa del espacio; lo arma Espacio.empacar()
+var espacio_ciclos: Array = []     ## Momentos guardados, para poder regresar si pierdes
+var espacio_completa := false
+var ancestros: Array = []          ## Las especies que sembraron a esta: {nombre, genes, radio}
 var empacar := Callable()         ## Se llama antes de guardar, si hay una aldea abierta
 var hay_especie := false
 var ajustes := {"sonido": true, "musica": true, "vibrar": true, "consejos": true}
@@ -71,6 +75,11 @@ func nueva(s := 0) -> void:
 	nacion = {}
 	nacion_anos = []
 	nacion_completa = false
+	espacio = {}
+	espacio_ciclos = []
+	espacio_completa = false
+	ancestros = []
+	empacar = Callable()
 	hay_especie = true
 	vida = vida_max()
 	_retratar("", "")
@@ -233,6 +242,42 @@ func respaldar_nacion() -> void:
 		nacion_anos.pop_front()
 
 
+func despegar() -> void:
+	if empacar.is_valid():                   # Que la ciudad se guarde como quedó: de ahí se hereda
+		empacar.call()
+	empacar = Callable()
+	etapa = "espacio"
+	espacio = {}
+	espacio_ciclos = []
+	espacio_completa = false
+	_retratar("", "Su mundo aprendió a volar")
+	guardar()
+
+
+func respaldar_espacio() -> void:
+	if empacar.is_valid():
+		empacar.call()
+	espacio_ciclos.append(espacio.duplicate(true))
+	if espacio_ciclos.size() > 3:
+		espacio_ciclos.pop_front()
+
+
+## Termina el linaje sembrando otro mar: la especie nueva empieza con un regalo de esta.
+func sembrar(regalo: String) -> void:
+	empacar = Callable()
+	var l := ancestros.duplicate(true)
+	l.append({"nombre": nombre(), "genes": genes.duplicate(true), "radio": radio(), "regalo": regalo})
+	nueva()
+	ancestros = l
+	if regalo != "":
+		genes[regalo] = 1
+	genes["tono"] = fposmod(genes["tono"] + randf_range(0.18, 0.82), 1.0)
+	historia = []
+	vida = vida_max()
+	_retratar("", "")
+	guardar()
+
+
 ## Pasa a la etapa que sigue sin completarla. Solo para probar el prototipo.
 func saltar_etapa() -> void:
 	if etapa == "mar":
@@ -244,10 +289,13 @@ func saltar_etapa() -> void:
 	elif etapa == "tribu":
 		tribu_completa = true
 		fundar_ciudad()
+	elif etapa == "ciudad":
+		nacion_completa = true
+		despegar()
 
 
 func escena() -> String:
-	return "res://escenas/%s.tscn" % {"mar": "oceano", "tierra": "tierra", "tribu": "aldea", "ciudad": "naciones"}[etapa]
+	return "res://escenas/%s.tscn" % {"mar": "oceano", "tierra": "tierra", "tribu": "aldea", "ciudad": "naciones", "espacio": "espacio"}[etapa]
 
 
 # --- Costumbres ---
@@ -387,6 +435,7 @@ func guardar() -> void:
 			"etapa": etapa, "gen_tierra": gen_tierra, "humedad": humedad, "arboles": arboles,
 			"manada": manada, "tierra_completa": tierra_completa, "tribu": tribu, "tribu_dias": tribu_dias, "tribu_completa": tribu_completa,
 			"nacion": nacion, "nacion_anos": nacion_anos, "nacion_completa": nacion_completa,
+			"espacio": espacio, "espacio_ciclos": espacio_ciclos, "espacio_completa": espacio_completa, "ancestros": ancestros,
 		}))
 
 
@@ -427,6 +476,10 @@ func cargar() -> bool:
 	nacion = d.get("nacion", {})
 	nacion_anos = d.get("nacion_anos", [])
 	nacion_completa = d.get("nacion_completa", false)
+	espacio = d.get("espacio", {})
+	espacio_ciclos = d.get("espacio_ciclos", [])
+	espacio_completa = d.get("espacio_completa", false)
+	ancestros = d.get("ancestros", [])
 	hay_especie = true
 	return true
 

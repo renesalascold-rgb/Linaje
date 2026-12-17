@@ -22,6 +22,12 @@ Para ahorrar: leer solo los archivos de la tarea. No abrir `arte/`, `sonido/` ni
   dibujo, toques, guardado), `hud_naciones.gd`, `demo_naciones.gd` (animaciones), `sombreadores/naciones.gdshader`,
   `consejero.gd` (alertas de ataque y consejos: cada uno con su botón), `practica.gd` (práctica guiada de tropas en un mapa aparte),
   `herramientas/generar_arte_naciones.py` y `generar_sonidos_naciones.py`.
+- Espacio: `datos_espacio.gd` (números y textos), `galaxia.gd` (TODAS las reglas sin dibujo: formar la galaxia, saltos,
+  comercio, colonias, cuidados, pueblos, encargos, rastros, la Penumbra), `vuelo.gd` (vuelo y combate dentro de un sistema,
+  sin dibujo), `espacio.gd` (escena: cámara, dibujo, saltos, bajar y subir, guardado), `hud_espacio.gd` (barras, mapa, mundos,
+  rastros, consejos, final), `controles_espacio.gd` (palanca, disparo, impulso, don), `mapa_estelar.gd`, `horizonte.gd` (vista
+  al bajar a un mundo), `cuerpo_nave.gd` (la nave viva y los enemigos), `demo_espacio.gd` (animaciones de partes y edificios),
+  `sombreadores/espacio.gdshader` y `planeta.gdshader`, `herramientas/generar_sonidos_espacio.py`.
 - `scripts/demostracion.gd`: animación de cada mutación y don; una función `_clave()` por cada uno.
 - `scripts/hud.gd`: barras y ventanas. `controles.gd`: táctil. `interfaz.gd`: estilo. `menu.gd`, `linaje.gd`, `retrato.gd`.
 
@@ -36,6 +42,8 @@ Para ahorrar: leer solo los archivos de la tarea. No abrir `arte/`, `sonido/` ni
 - Tropas: se mueven arrastrando la banderita (`MapaNaciones._input`), con la ventana Ejército o con los botones de la tarjeta. El
   número siempre es la fuerza, comparable con la defensa. Nada tuyo debe perderse sin un aviso antes y un botón para evitarlo.
 - Un consejo nuevo: agregarlo en `Consejero.consejos()` en su orden de importancia, con un botón que lo resuelva.
+- La galaxia sale distinta en cada viaje (`Galaxia.formar`, formas en `DatosEspacio.FORMAS`): todo debe alcanzarse con la vela
+  de fábrica menos el Jardín, que pide la vela 1. El estado vive en `Especie.espacio`; lo nuevo se lee con respaldo.
 - En las naciones todas siguen las mismas reglas; la dificultad está en `VENTAJA_RIVAL` y en lo bien que decide `pensar()`.
 - Una costumbre nueva: `Datos.COSTUMBRES`, `Datos.PESOS` y un `Especie.anotar()` donde ocurra.
 - Todo se dibuja en coordenadas enteras, sin suavizado, para que siga siendo pixel art.
@@ -55,8 +63,14 @@ cuatro quintos de las partidas, perdiendo gente; con `guerra`, cerca de la mitad
 En la ciudad, `bot_naciones` con `tribu=mixta`: `habil` debe ganar de la mitad a dos tercios, `mixto` cerca de un quinto,
 `diplomatico` parecido, `guerrero` (pura guerra, sin alianzas) rara vez y `quieto` nunca; deben verse victorias "alianza" y "mixta". Con 30 partidas o más: varía mucho.
 
+En el espacio, `bot_espacio`: `habil` debe ganar casi siempre en unos 35 a 50 minutos de juego, `torpe` (no esquiva y se
+acerca de más) la mitad o un poco más, y `quieto` nunca: su estrella se apaga.
+
 ## Estado
 Mar, tierra, tribu y ciudad jugables. René probó mar y tierra: fluidas y con dificultad a su gusto; no cambiarlas sin que lo pida.
 La tribu le gustó, pero la pidió más difícil (0.5). La ciudad (0.6) le gustó y se entiende, pero le costaba
 mover y defender tropas: en la 0.6.1 se arrastran, hay alertas, práctica y consejos (le gustaron).
-En la 0.6.2, por pedido suyo, la ciudad la gana quien tenga a todas las naciones, aliadas o conquistadas (`cuenta`, `requisito`, `confianza` en `naciones.gd`), y se quitó el Proyecto Estrella. Sigue el espacio. Pendiente: nombre definitivo, quitar el botón de saltar etapa, anuncios y compra para quitarlos.
+En la 0.6.2, por pedido suyo, la ciudad la gana quien tenga a todas las naciones, aliadas o conquistadas (`cuenta`, `requisito`, `confianza` en `naciones.gd`), y se quitó el Proyecto Estrella. En la 0.7.0 llegó el espacio (aún sin que René lo pruebe): vuelas tu nave viva dentro de cada sistema, saltas por un mapa
+de estrellas que cambia en cada partida, comercias, colonizas y cuidas mundos, peleas con polillas que se comen la luz,
+rémoras y guardias, y sigues seis rastros hasta el Jardín, donde siembras otra especie que empieza en el mar con tu regalo.
+Pendiente: nombre definitivo, quitar el botón de saltar etapa, anuncios y compra para quitarlos.

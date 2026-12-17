@@ -301,7 +301,7 @@ func _tiros(d: float) -> void:
 				herir(t["dano"], t["v"].normalized())
 				fuera = true
 			elif brote != Vector2.INF and brote.distance_squared_to(t["p"]) < 100.0:
-				_morder_brote(t["dano"] * 0.4)
+				_morder_brote(t["dano"] * 0.25)
 				fuera = true
 			else:
 				for x in escoltas:
@@ -601,6 +601,7 @@ func empezar_final(donde: Vector2, dura := 75.0) -> void:
 
 func _defender(d: float) -> void:
 	brote = lugar(g.estrellas[g.aqui]["planetas"][0])
+	brote_vida = minf(brote_vida + 0.8 * d, 100.0)          # Se rehace despacio
 	oleada -= d
 	_sale -= d
 	if oleada <= 0.0:

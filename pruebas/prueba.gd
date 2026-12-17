@@ -195,7 +195,8 @@ func _ready() -> void:
 	await tribu()
 	await ciudad()
 	await tropas()
-	ok(listas == 4, "las 4 etapas se probaron completas (%d)" % listas)
+	await espacio()
+	ok(listas == 5, "las 5 etapas se probaron completas (%d)" % listas)
 	Especie.borrar()
 	print("Fallos: %d" % fallos)
 	get_tree().quit(1 if fallos else 0)
@@ -1170,4 +1171,310 @@ func tropas() -> void:
 	Especie.empacar = Callable()
 	m.queue_free()
 	await get_tree().process_frame
+	listas += 1
+
+
+# ==================== Espacio ====================
+var e: Espacio
+
+
+## Toca el botón visible que empieza con ese texto.
+func _pulsar(n: Node, t: String) -> bool:
+	for b in n.find_children("*", "Button", true, false):
+		if b.is_visible_in_tree() and not b.disabled and not b.is_queued_for_deletion() and b.text.begins_with(t):
+			b.pressed.emit()
+			await cuadros(2)
+			return true
+	return false
+
+
+func espacio() -> void:
+	print("Galaxia")
+	var formas := {}
+	var bien := true
+	for k in 30:
+		var x := Galaxia.new()
+		x.formar(300 + k * 11)
+		formas[x.forma] = true
+		var cerca := 1e9
+		for q in x.jardin:
+			cerca = minf(cerca, x.distancia(q, x.jardin))
+		bien = bien and x.camino(x.casa, x.jardin, 114.0).size() > 1 and x.camino(x.casa, x.jardin, 92.0).is_empty() and cerca > 92.0
+		for q in x.jardin:
+			bien = bien and (q == x.casa or not x.camino(x.casa, q, 92.0).is_empty())
+	ok(formas.size() >= 4, "la galaxia sale con formas distintas: %s" % ", ".join(formas.keys()))
+	ok(bien, "todo se alcanza con la vela de fábrica, menos el Jardín, que pide una mejor")
+	var a := Galaxia.new()
+	a.formar(10)
+	var b := Galaxia.new()
+	b.formar(11)
+	ok(a.estrellas[a.casa]["pos"] != b.estrellas[b.casa]["pos"] and a.estrellas[a.jardin]["pos"] != b.estrellas[b.jardin]["pos"], "cada partida tiene otro mapa")
+
+	print("Despegar")
+	Especie.nueva(55)
+	Especie.etapa = "ciudad"
+	Especie.don = "descarga"
+	for m in ["coraza", "aletas", "linterna"]:
+		Especie.genes[m] = 1
+	Especie.genes["pares"] = 2
+	Especie.nacion = {"nac": [{"inventos": {"riego": true, "acero": true}, "trato": [false, true, true], "gusto": {"guerra": 1.0}}]}
+	Especie.nacion_completa = true
+	Especie.despegar()
+	ok(Especie.etapa == "espacio" and Especie.escena().ends_with("espacio.tscn"), "de la ciudad se despega al espacio")
+	e = load("res://escenas/espacio.tscn").instantiate()
+	e.set_meta("bot", true)
+	add_child(e)
+	await cuadros(3)
+	var g := e.g
+	ok(g.colonias().size() == 1 and e.estado == "vuelo" and g.nave["partes"]["canon"] == 1, "se empieza volando, con tu mundo y lo que trajiste de la ciudad")
+	e.v.entrada = Vector2.RIGHT
+	for i in 30:
+		e._volar(1.0 / 30.0)
+	ok(e.v.vel.length() > 30.0, "la nave vuela con la palanca")
+	e.v.entrada = Vector2.ZERO
+
+	print("Rastros y ruinas")
+	var p2: Dictionary = g.estrellas[g.casa]["planetas"][2]
+	e.v.pos = Vuelo.lugar(p2) + Vector2(0, p2["r"] + 6.0)
+	e.v.vel = Vector2.ZERO
+	e._volar(0.02)
+	ok(e.cerca == 2, "junto a un mundo se puede bajar")
+	e.bajar(2)
+	await cuadros(2)
+	ok(e.estado == "suelo" and e.panel._cual == "mundo" and e.panel._pestana == "rastro", "al bajar se ve el rastro")
+	var hecho := await _pulsar(e.panel, "Entrar")
+	for i in 3:
+		hecho = hecho and await _pulsar(e.panel, "Buscar otra") or await _pulsar(e.panel, "Esperar a") or await _pulsar(e.panel, "Dar toda") or await _pulsar(e.panel, "Apuntalarlo") or await _pulsar(e.panel, "Probar sonidos") or await _pulsar(e.panel, "Quitarlas")
+	ok(g.rastros[0]["hallado"] and g.rastros[1]["visto"] and e.panel._cual == "hallazgo", "la ruina se cruza paso a paso y deja una pista")
+	await _pulsar(e.panel, "Seguir")
+	await _pulsar(e.panel, "Despegar")
+	ok(e.estado == "vuelo" and e.panel._cual == "", "se despega")
+
+	print("Saltar")
+	var s := -1
+	for q in g._cercanas(g.casa):
+		if g.puede_saltar(q) and g.estrellas[q]["plaga"] <= 0.0 and g.estrellas[q]["piratas"] <= 0.0 and g.estrellas[q]["dueno"] == Galaxia.NADIE:
+			s = q
+			break
+	var luz: float = g.nave["energia"]
+	ok(s >= 0 and e.saltar_a(s), "se salta a una estrella cercana")
+	for i in 30:
+		if e.estado == "salto":
+			e._saltando(0.1)
+	ok(g.aqui == s and e.estado == "vuelo" and g.nave["energia"] < luz, "el salto gasta luz y llega")
+	e.v.pos = Vector2(60, 0)
+	g.nave["energia"] = 10.0
+	for i in 60:
+		e._volar(0.1)
+	ok(g.nave["energia"] > 30.0, "junto a la estrella se carga la luz")
+	e.panel.abrir_mapa()
+	await cuadros(2)
+	for q in g.estrellas.size():
+		e.panel._ver_estrella(q)
+	await cuadros(2)
+	e.panel.abrir_mapa(g.pueblos[0]["casa"])
+	await cuadros(2)
+	ok(e.panel._mapa != null and e.panel._mapa.sel == g.pueblos[0]["casa"] or not g.estrellas[g.pueblos[0]["casa"]]["vista"], "el mapa muestra cada estrella")
+	e.panel.cerrar()
+
+	print("Pueblos, mercado y nave")
+	var z: int = g.pueblos[0]["casa"]
+	g.aqui = z
+	g.pueblos[0]["rel"] = 20.0
+	e._llegar(Vector2(50, 0))
+	var k := 0
+	for i in g.estrellas[z]["planetas"].size():
+		if g.estrellas[z]["planetas"][i]["pueblo"] == 0:
+			k = i
+	e.bajar(k)
+	await cuadros(2)
+	ok(e.panel._pestana == "mercado", "en un pueblo se abre su mercado")
+	g.nave["lumen"] = 600.0
+	var barato: String = g.estrellas[z]["vende"][0]
+	var antes: float = g.nave["lumen"]
+	await _pulsar(e.panel, "Comprar %d" % g.precio_compra(z, barato))
+	ok(g.nave["carga"][barato] >= 1 and g.nave["lumen"] < antes, "se compra")
+	var gana := false
+	for q in g.jardin:
+		if g.estrellas[q]["dueno"] >= 0 and q != z and g.precio_venta(q, barato) > g.precio_compra(z, barato):
+			gana = true
+	ok(gana, "lo que un pueblo vende barato, otro lo paga mejor")
+	e.panel._pestana_ver("hablar")
+	await cuadros(2)
+	var r0: float = g.pueblos[0]["rel"]
+	await _pulsar(e.panel, "Regalar")
+	ok(g.pueblos[0]["rel"] > r0, "los regalos dan confianza")
+	g.pueblos[0]["rel"] = 70.0
+	e.panel._pestana_ver("hablar")
+	await cuadros(2)
+	await _pulsar(e.panel, "Aliarse")
+	ok(g.pueblos[0]["alianza"] and g.escoltas_max() >= 1, "con confianza se alían y te dan una escolta")
+	e.panel._pestana_ver("puerto")
+	await cuadros(2)
+	g.nave["carga"]["metal"] = 10
+	var vm := g.vida_max()
+	e.panel._parte = "casco"
+	e.panel._pestana_ver("puerto")
+	await cuadros(2)
+	await _pulsar(e.panel, "Crecer")
+	ok(g.nave["partes"]["casco"] == 1 and g.vida_max() > vm, "en el puerto crece una parte de la nave")
+	g.nave["vida"] = 20.0
+	ok(g.reparar() and g.nave["vida"] == g.vida_max(), "y se repara")
+	g.pueblos[0]["oferta"] = g._encargo(0, "mirar", g.casa)
+	ok(g.aceptar(0) and g.encargos.size() == 1, "se acepta un encargo")
+	await _pulsar(e.panel, "Despegar")
+
+	print("Colonias")
+	g.aqui = g.casa
+	e._llegar(Vector2(-50, 0))
+	ok(g.encargos.is_empty(), "el encargo se cumple al llegar")
+	var pc: Dictionary = g.estrellas[g.casa]["planetas"][0]
+	var ideal := g.ideal()
+	g.nave["lumen"] = 2000.0
+	g.nave["carga"] = {"hielo": 12, "metal": 12, "esporas": 4, "gas": 10, "cristal": 4}
+	var h0 := g.habitable(pc)
+	var q0: String = "agua" if absf(pc["agua"] - ideal["agua"]) > 10.0 else "calor"
+	ok(g.cuidado(pc, q0, 1 if ideal[q0] > pc[q0] else -1) and g.habitable(pc) > h0, "cuidar un mundo lo hace más cómodo")
+	for q in ideal:
+		pc[q] = ideal[q]
+	e.bajar(0)
+	e.panel._pestana_ver("cuidar")
+	await cuadros(2)
+	await _pulsar(e.panel, "Fundar colonia")
+	ok(g.colonias().size() == 2 and e.panel._pestana == "colonia", "se funda una colonia")
+	e.panel._edif = "faro"
+	e.panel._pestana_ver("colonia")
+	await cuadros(2)
+	for i in 30:
+		g._colonia(g.casa, pc)
+	await _pulsar(e.panel, "Construir")
+	ok(g.hay_faro(g.casa), "se construye un faro")
+	ok(g.sembrar_vida(pc) and pc["vida"], "con esporas se siembra vida de tu linaje")
+	for t in ["colonia", "cuidar", "puerto"]:
+		e.panel._pestana_ver(t)
+		await cuadros(1)
+	await _pulsar(e.panel, "Despegar")
+
+	print("Pelear")
+	var sp := -1
+	for q in g._cercanas(g.casa):
+		if g.estrellas[q]["dueno"] == Galaxia.NADIE and not g.estrellas[q]["nido"] and q != g.jardin:
+			sp = q
+			break
+	g.estrellas[sp]["plaga"] = 5.0
+	g.aqui = sp
+	e._llegar(Vector2(40, 0))
+	ok(e.v.pelea and e.v.vivos() > 5, "en una estrella con polillas hay pelea")
+	var l0: float = g.nave["lumen"]
+	e.v.fuego = true
+	for i in 300:
+		var x: Array = e.v.enemigos.filter(func(y): return y["t"] != "roca")
+		if x.is_empty():
+			break
+		e.v.pos = x[0]["p"] + Vector2(-50, 0)
+		e.v.mira = Vector2.RIGHT
+		g.nave["vida"] = g.vida_max()
+		e._volar(0.1)
+	e.v.fuego = false
+	e._volar(0.05)
+	ok(not e.v.pelea and g.estrellas[sp]["plaga"] <= 0.0, "se limpia la estrella disparando")
+	e.v.pos = Vector2(150, 0)
+	for i in 80:
+		e._volar(0.1)
+	ok(g.nave["lumen"] > l0, "las polillas sueltan lumen")
+	ok(e.v.usar_don() and not e.v.usar_don(), "el don se usa y tarda en volver")
+	e.v.herir(99999.0, Vector2.RIGHT)
+	ok(e.v.caida, "con la vida en cero la nave cae")
+	var lu: float = g.nave["lumen"]
+	e.volver_a_casa()
+	ok(g.aqui == g.casa and g.nave["vida"] == g.vida_max() and g.nave["lumen"] < lu and g.muertes == 1, "al caer vuelves a casa y pierdes algo")
+
+	print("Guerra y la Madre")
+	var d: int = 1
+	g.declarar(d)
+	g.aqui = g.pueblos[d]["casa"]
+	e._llegar(Vector2(40, 0))
+	ok(e.v.que_hay == "guardias" and e.v.vivos() > 0, "en guerra, sus guardias te atacan")
+	for y in e.v.enemigos.duplicate():
+		e.v.lastimar(y, 9999.0)
+	e._volar(0.05)
+	ok(g.estrellas[g.aqui]["dueno"] == Galaxia.TU, "venciendo a sus guardias, su estrella es tuya")
+	for i in [1, 2, 3]:
+		g.hallar(i)
+	var nido := -1
+	for i in g.estrellas.size():
+		if g.estrellas[i]["nido"]:
+			nido = i
+	g.aqui = nido
+	e._llegar(Vector2(40, 0))
+	ok(e.v.que_hay == "madre", "en el nido está la Madre")
+	for i in 20:
+		for y in e.v.enemigos.duplicate():
+			e.v.lastimar(y, 9999.0)
+		e._volar(0.05)
+	e.panel.cerrar()
+	ok(g.rastros[4]["hallado"] and g.rastros[5]["visto"] and not g.estrellas[g.jardin]["oculta"], "vencer a la Madre muestra el Jardín")
+
+	print("El final")
+	g.aqui = g.jardin
+	e._llegar(Vector2(40, 0))
+	e.bajar(0)
+	await cuadros(2)
+	ok(e.panel._pestana == "rastro", "en el Jardín se puede sembrar")
+	await _pulsar(e.panel, "Sembrar")
+	ok(e.estado == "vuelo" and e.v.oleada > 0.0, "al sembrar llegan polillas por el brote")
+	var mordido := false
+	for i in 900:
+		if e.v.oleada < 0.0:
+			break
+		e.v.pos = e.v.brote + Vector2(0, 30)
+		g.nave["vida"] = g.vida_max()
+		mordido = mordido or e.v.brote_vida < 100.0
+		if i % 3 == 0:
+			for y in e.v.enemigos.filter(func(w): return w["t"] != "roca" and w["p"].distance_to(e.v.brote) < 110.0):
+				e.v.lastimar(y, 9999.0)
+		e._volar(0.1)
+	await cuadros(2)
+	print("       brote %.0f, oleada %.1f, ventana %s, mordido %s" % [e.v.brote_vida, e.v.oleada, e.panel._cual, mordido])
+	ok(e.panel._cual == "siembra" and Especie.espacio_completa and e.completa, "si el brote aguanta, se escoge qué dejarle a la vida nueva")
+	await _pulsar(e.panel, "Aletas") or await _pulsar(e.panel, "Coraza") or await _pulsar(e.panel, "Señuelo")
+	ok(e.panel._cual == "final", "y se ve el final")
+	var nombre := Especie.nombre()
+	var regalo: String = e.panel._regalo
+	Especie.guardar()
+	var antes_g := JSON.stringify(g.empacar())
+	Especie.espacio = {}
+	ok(Especie.cargar() and Especie.etapa == "espacio" and not Especie.espacio.is_empty(), "el espacio se guarda")
+	var g2 := Galaxia.new()
+	g2.desempacar(Especie.espacio)
+	ok(g2.forma == g.forma and g2.estrellas.size() == g.estrellas.size() and g2.estrellas[g2.jardin]["pos"] == g.estrellas[g.jardin]["pos"] and JSON.stringify(g2.empacar()).length() == antes_g.length(), "y se recupera igual, con su forma")
+	e.panel.cerrar()
+	e.queue_free()
+	await cuadros(2)
+	Especie.sembrar(regalo)
+	ok(Especie.etapa == "mar" and Especie.generacion == 1 and Especie.ancestros.size() == 1 and Especie.ancestros[0]["nombre"] == nombre and Especie.genes.get(regalo, 0) == 1, "se siembra una especie nueva con tu regalo y tu linaje")
+	var vl := VistaLinaje.new()
+	add_child(vl)
+	await cuadros(2)
+	vl.queue_free()
+
+	print("Perder")
+	Especie.etapa = "ciudad"
+	Especie.despegar()
+	e = load("res://escenas/espacio.tscn").instantiate()
+	e.set_meta("bot", true)
+	add_child(e)
+	await cuadros(3)
+	g = e.g
+	ok(g.estrellas.size() > 20 and Especie.espacio_ciclos.is_empty(), "otro viaje empieza en otro cielo")
+	Especie.respaldar_espacio()
+	g.estrellas[g.casa]["luz"] = 0.0
+	g.pasar(1.0)
+	await cuadros(2)
+	ok(g.terminada and e.panel._cual == "perdiste", "si se apaga tu último mundo, pierdes")
+	e.panel.abrir_pausa()
+	e.panel.abrir_rastros()
+	e.panel.cerrar()
+	e.queue_free()
+	await cuadros(2)
 	listas += 1

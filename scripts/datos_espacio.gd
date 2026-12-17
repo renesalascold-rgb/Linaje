@@ -5,6 +5,7 @@ extends RefCounted
 const SEG_CICLO := 12.0             ## Segundos de vuelo que dura un ciclo
 const N_ESTRELLAS := 32
 const MAPA := Vector2(560, 360)
+const FORMAS := ["nube", "espiral", "anillo", "racimos", "brazo"]
 const SEPARA := 44.0                ## Distancia mínima entre estrellas
 
 # --- La Penumbra: polillas que se comen la luz de las estrellas ---
@@ -42,8 +43,8 @@ const PLANETAS := {
 
 ## Para cambiar un mundo: cada uso mueve 12 puntos y gasta esto.
 const CUIDADOS := {
-	"calor": {"nombre": "Calor", "mas": "Espejo solar", "menos": "Sombrilla", "bien": "metal", "n": 1, "lumen": 14, "icono": "sol"},
-	"agua": {"nombre": "Agua", "mas": "Lluvia de hielo", "menos": "Evaporar", "bien": "hielo", "n": 2, "lumen": 10, "icono": "gota"},
+	"calor": {"nombre": "Calor", "mas": "Espejo", "menos": "Sombra", "bien": "metal", "n": 1, "lumen": 14, "icono": "sol"},
+	"agua": {"nombre": "Agua", "mas": "Lluvia", "menos": "Secar", "bien": "hielo", "n": 2, "lumen": 10, "icono": "gota"},
 	"aire": {"nombre": "Aire", "mas": "Musgo", "menos": "Filtrar", "bien": "gas", "n": 1, "lumen": 8, "icono": "aire"},
 }
 const PASO_CUIDADO := 12.0

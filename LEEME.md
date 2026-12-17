@@ -1,6 +1,6 @@
 # Linaje (nombre provisional)
 
-Juego de evolución en pixel art para Android. Prototipo con cuatro etapas: el mar, la tierra, la tribu y la ciudad. Hecho en Godot 4.8.
+Juego de evolución en pixel art para Android. Prototipo con cinco etapas: el mar, la tierra, la tribu, la ciudad y el espacio. Hecho en Godot 4.8.
 
 Comes, creces y, en cada generación, **tu forma de vivir decide qué mutaciones aparecen**: si cazas salen mandíbulas,
 si te muerden salen espinas, si cantas sale una cresta.
@@ -15,6 +15,10 @@ si te muerden salen espinas, si cantas sale una cresta.
   mercado mundial con precios que cambian, 15 inventos, vehículos, tratados y guerras. Gana quien tenga a todas las demás
   naciones, aliadas o conquistadas. Cada una pide algo distinto para aliarse, y los rivales pueden ganar antes.
   Las tropas se arrastran en el mapa; hay alertas para defender, consejos y una práctica guiada.
+- **El espacio:** pilotas tu nave viva (palanca, disparo, impulso y tu don) dentro de cada sistema y saltas entre estrellas
+  desde el mapa, que es distinto en cada viaje. Comercias con cinco pueblos, cuidas mundos hasta que tu especie pueda vivir
+  ahí, fundas colonias y peleas con las polillas que se comen la luz de las estrellas. Seis rastros llevan al Jardín: ahí
+  siembras y empieza una especie nueva en el mar, con un regalo tuyo. Pierdes si se apagan todos tus mundos.
 
 En la portada hay un botón para **saltar de etapa**, solo para probar: hay que quitarlo antes de publicar
 (`scripts/menu.gd`, junto a `_saltar`).
@@ -26,7 +30,7 @@ Al subir el proyecto a la rama `main` de GitHub, se compila solo: Actions > la c
 1. Descarga Godot 4.8 (versión estándar, no .NET) de https://godotengine.org
 2. Importar > elige `project.godot` > Importar y editar. F5 para jugar.
 3. Mar: WASD o flechas para nadar, Espacio impulso. Tierra: A y D caminan, Espacio salta, J muerde, L canta, S baja de
-   una repisa. Tribu y ciudad: todo con el ratón. En mar y tierra: E don, Q evolucionar, Esc pausa. El ratón funciona como un dedo.
+   una repisa. Tribu y ciudad: todo con el ratón. Espacio: WASD vuela, Espacio dispara, Mayús impulso, M mapa, Q bajar. En mar y tierra: E don, Q evolucionar, Esc pausa. El ratón funciona como un dedo.
 
 ## Cambiar cosas sin programar
 Casi todo está en `scripts/datos.gd`:
@@ -54,7 +58,8 @@ Sonidos: `sonido/`, con el mismo nombre de archivo. Corales e ícono: `arte/`.
     godot --headless --fixed-fps 30 res://pruebas/bot_tierra.tscn -- partidas=3 minutos=30 estilo=mixto
     godot --headless res://pruebas/bot_aldea.tscn -- partidas=3 dias=25 estilo=canto        # o guerra, o mixto
     godot --headless res://pruebas/bot_naciones.tscn -- partidas=30 tribu=mixta estilo=habil   # diplomatico, guerrero, mixto, quieto
-    xvfb-run -a godot --rendering-driver opengl3 res://pruebas/fotos.tscn -- fotos=/tmp        # también fotos_tierra, fotos_aldea, fotos_naciones y fotos_tropas
+    godot --headless res://pruebas/bot_espacio.tscn -- partidas=12 estilo=habil ver=1          # torpe, quieto
+    xvfb-run -a godot --rendering-driver opengl3 res://pruebas/fotos.tscn -- fotos=/tmp        # también fotos_tierra, fotos_aldea, fotos_naciones, fotos_tropas y fotos_espacio
     xvfb-run -a godot --rendering-driver opengl3 --resolution 400x240 res://pruebas/demos.tscn -- fotos=/tmp tierra=1
 
 La primera revisa las reglas, las de bot juegan solas para medir la dificultad y las demás toman retratos.

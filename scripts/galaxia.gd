@@ -11,6 +11,10 @@ const NADIE := -1
 const TU := -2                        ## Dueño de una estrella: tú
 
 var estrellas: Array = []
+var forma_fija := ""                  ## Solo para pruebas
+var forma := "nube"                   ## Cómo se acomodan las estrellas: cambia en cada partida
+var tam: Vector2 = D.MAPA             ## Tamaño del mapa
+var semilla := 1
 var pueblos: Array = []
 var ciclo := 0.0
 var aqui := 0                         ## Estrella donde estás
@@ -28,10 +32,11 @@ var _avisado := {}
 
 
 # ==================== Formación ====================
-func formar(semilla: int) -> void:
+func formar(s: int) -> void:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = semilla * 41 + 5
-	for intento in 60:
+	semilla = s
+	rng.seed = s * 41 + 5
+	for intento in 200:
 		if _estrellas(rng):
 			break
 	_planetas(rng)
@@ -46,28 +51,48 @@ func formar(semilla: int) -> void:
 
 func _estrellas(rng: RandomNumberGenerator) -> bool:
 	estrellas = []
-	var puntos: Array[Vector2] = [Vector2(48, D.MAPA.y * 0.70)]
-	var fuera := D.MAPA - Vector2(44, D.MAPA.y * 0.74)
-	for k in 4000:
-		if puntos.size() >= D.N_ESTRELLAS:
+	if forma_fija == "":
+		forma = D.FORMAS[rng.randi() % D.FORMAS.size()]
+	tam = Vector2(rng.randf_range(500, 620), rng.randf_range(320, 390))
+	var n := rng.randi_range(D.N_ESTRELLAS - 4, D.N_ESTRELLAS + 4)
+	var u := Vector2.from_angle(rng.randf() * TAU)        # De tu casa hacia el Jardín
+	var c := tam * 0.5
+	var r := tam * 0.5 - Vector2(30, 30)
+	var focos := []
+	for k in rng.randi_range(4, 6):
+		focos.append(c + Vector2.from_angle(rng.randf() * TAU) * r * rng.randf_range(0.15, 0.8))
+	var giro := rng.randf() * TAU
+	var puntos: Array[Vector2] = []
+	var separa := D.SEPARA * (0.88 if forma in ["anillo", "brazo", "espiral"] else 1.0)
+	for k in 6000:
+		if puntos.size() >= n:
 			break
-		var p := Vector2(rng.randf_range(24, D.MAPA.x - 24), rng.randf_range(24, D.MAPA.y - 24))
-		var e := (p - D.MAPA * 0.5) / (D.MAPA * 0.5)
-		if e.length() > 1.02 or p.distance_to(fuera) < 70.0:
+		var p := _punto(rng, c, r, focos, giro)
+		if p.x < 22 or p.y < 22 or p.x > tam.x - 22 or p.y > tam.y - 22:
 			continue
-		if puntos.all(func(q): return q.distance_to(p) > D.SEPARA):
+		if puntos.all(func(q): return q.distance_to(p) > separa):
 			puntos.append(p)
-	if puntos.size() < D.N_ESTRELLAS:
+	if puntos.size() < D.N_ESTRELLAS - 8:
 		return false
-	puntos.append(fuera)                       # El Jardín, apartado de todo
+	# Tu casa: la más lejana hacia un lado. El Jardín: apartado del otro lado, solo se llega con una vela mejor.
+	puntos.sort_custom(func(a, b): return a.dot(-u) > b.dot(-u))
+	var ultima: Vector2 = puntos[-1]
+	var fuera := ultima + u * rng.randf_range(100, 110)
+	if fuera.x < 18 or fuera.y < 18 or fuera.x > tam.x - 18 or fuera.y > tam.y - 18:
+		fuera = ultima + (fuera - ultima).rotated(rng.randf_range(-1.2, 1.2))
+		fuera = fuera.clamp(Vector2(18, 18), tam - Vector2(18, 18))
+	puntos = puntos.filter(func(q): return q.distance_to(fuera) > D.PARTES["vela"]["valor"][0] + 4.0)
+	if puntos.all(func(q): return q.distance_to(fuera) > D.PARTES["vela"]["valor"][1] - 4.0):
+		return false
+	puntos.append(fuera)
 	var usados := {}
 	for k in puntos.size():
-		var n := ""
-		while n == "" or usados.has(n):
-			var s := D.SILABAS
-			n = s[0][rng.randi() % s[0].size()] + s[1][rng.randi() % s[1].size()] + s[2][rng.randi() % s[2].size()]
-		usados[n] = true
-		estrellas.append({"pos": puntos[k], "nombre": n, "tipo": rng.randi() % 5, "luz": 100.0, "plaga": 0.0, "piratas": 0.0, "dueno": NADIE, "visitada": false, "vista": false,
+		var nom := ""
+		while nom == "" or usados.has(nom):
+			var sl := D.SILABAS
+			nom = sl[0][rng.randi() % sl[0].size()] + sl[1][rng.randi() % sl[1].size()] + sl[2][rng.randi() % sl[2].size()]
+		usados[nom] = true
+		estrellas.append({"pos": puntos[k], "nombre": nom, "tipo": rng.randi() % 5, "luz": 100.0, "plaga": 0.0, "piratas": 0.0, "dueno": NADIE, "visitada": false, "vista": false,
 			"planetas": [], "precio": {}, "hay": {}, "cinturon": rng.randf() < 0.5, "nido": false, "oculta": false, "gente": 0.0})
 	casa = 0
 	jardin = puntos.size() - 1
@@ -85,6 +110,30 @@ func _estrellas(rng: RandomNumberGenerator) -> bool:
 				vistas[b] = true
 				cola.append(b)
 	return vistas.size() == jardin
+
+
+## Un punto según la forma de esta galaxia.
+func _punto(rng: RandomNumberGenerator, c: Vector2, r: Vector2, focos: Array, giro: float) -> Vector2:
+	var ruido := Vector2.from_angle(rng.randf() * TAU) * rng.randf() * 22.0
+	match forma:
+		"espiral":                                   # Dos brazos que salen del centro
+			var t := sqrt(rng.randf())
+			var a := t * 3.4 + (PI if rng.randf() < 0.5 else 0.0) + giro
+			return c + Vector2.from_angle(a) * r * (0.10 + 0.90 * t) + ruido * 2.2
+		"anillo":                                    # Un aro con pocas estrellas dentro
+			var a := rng.randf() * TAU
+			var k := rng.randf_range(0.58, 1.0) if rng.randf() < 0.85 else rng.randf() * 0.3
+			return c + Vector2.from_angle(a) * r * k + ruido * 0.6
+		"racimos":                                   # Grupos con huecos entre ellos
+			var f: Vector2 = focos[rng.randi() % focos.size()]
+			return f + Vector2.from_angle(rng.randf() * TAU) * rng.randf() * 82.0
+		"brazo":                                     # Una franja que serpentea de lado a lado
+			var t := rng.randf_range(-1.0, 1.0)
+			var d := Vector2.from_angle(giro)
+			var e := Vector2(d.x * r.x, d.y * r.y) * t + d.orthogonal() * (sin(t * 2.6 + giro) * r.y * 0.42 + rng.randf_range(-60, 60))
+			return c + e
+	var a := rng.randf() * TAU                        # Nube
+	return c + Vector2.from_angle(a) * r * sqrt(rng.randf())
 
 
 func _planetas(rng: RandomNumberGenerator) -> void:
@@ -924,6 +973,73 @@ func puede_despertar() -> bool:
 	return r["visto"] and not r["hallado"] and habitable(estrellas[r["estrella"]]["planetas"][r["planeta"]]) >= D.HAB_DORMIDA
 
 
+func despertar() -> bool:
+	if not puede_despertar():
+		return false
+	var p: Dictionary = estrellas[rastros[3]["estrella"]]["planetas"][rastros[3]["planeta"]]
+	p["vida"] = true
+	vivos += 1
+	hallar(3)
+	return true
+
+
+# ==================== Ruinas y recolectar ====================
+## Los tres pasos de una ruina: siempre los mismos para ese mundo.
+func pasos_ruina(p: Dictionary) -> Array:
+	var l := range(D.RUINAS.size())
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(p["semilla"]) + 3
+	for i in range(l.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var x: int = l[i]
+		l[i] = l[j]
+		l[j] = x
+	return l.slice(0, 3)
+
+## La mutación de tu especie que sirve en ese paso, o "".
+func sabe(l: Array) -> String:
+	for m in l:
+		if rasgo(m) > 0:
+			return m
+	return ""
+
+func alcanza_paso(e: Dictionary) -> bool:
+	for k in e:
+		match k:
+			"vida": if nave["vida"] + e[k] < 1.0: return false
+			"energia": if nave["energia"] + e[k] < 0.0: return false
+			_: if nave["carga"][k] + e[k] < 0: return false
+	return true
+
+func pagar_paso(e: Dictionary) -> bool:
+	if not alcanza_paso(e):
+		return false
+	for k in e:
+		match k:
+			"vida": nave["vida"] += e[k]
+			"energia": nave["energia"] += e[k]
+			_: nave["carga"][k] += e[k]
+	return true
+
+## Lo que hay al fondo de una ruina: lumen y algo para la bodega.
+func premio_ruina(p: Dictionary) -> Dictionary:
+	p["saqueada"] = true
+	var g: String = ["cristal", "cristal", "gas", "esporas"][int(p["semilla"]) % 4]
+	var l := roundi(70.0 + minf(ciclo, 300.0) * 0.35)
+	nave["lumen"] += l
+	return {"lumen": l, "bien": g, "n": guardar_carga(g, 3)}
+
+func puede_recoger(p: Dictionary) -> bool:
+	return viva(aqui) and p["colonia"].is_empty() and p["pueblo"] < 0 and D.PLANETAS[p["tipo"]]["bien"] != "" and ciclo >= p.get("junta", -99.0) + 10.0 and cargado() < bodega()
+
+## Sin colonia también se saca algo de un mundo, pero poco y de vez en cuando.
+func recolectar(p: Dictionary) -> int:
+	if not puede_recoger(p):
+		return 0
+	p["junta"] = ciclo
+	return guardar_carga(D.PLANETAS[p["tipo"]]["bien"], 2)
+
+
 # ==================== Lo que traes de las naciones ====================
 func heredar(nacion: Dictionary) -> void:
 	var l: Array = nacion.get("nac", [])
@@ -944,11 +1060,14 @@ func empacar() -> Dictionary:
 		var y: Dictionary = e.duplicate(true)
 		y["pos"] = [e["pos"].x, e["pos"].y]
 		es.append(y)
-	return {"version": 1, "estrellas": es, "pueblos": pueblos.duplicate(true), "ciclo": ciclo, "aqui": aqui, "casa": casa, "jardin": jardin, "rastros": rastros.duplicate(true),
+	return {"version": 1, "forma": forma, "tam": [tam.x, tam.y], "semilla": semilla, "estrellas": es, "pueblos": pueblos.duplicate(true), "ciclo": ciclo, "aqui": aqui, "casa": casa, "jardin": jardin, "rastros": rastros.duplicate(true),
 		"encargos": encargos.duplicate(true), "nave": nave.duplicate(true), "fundadas": fundadas, "vivos": vivos, "terminada": terminada, "muertes": muertes, "brota": _brota, "avisado": _avisado.duplicate()}
 
 
 func desempacar(d: Dictionary) -> void:
+	forma = d.get("forma", "nube")
+	tam = Vector2(d["tam"][0], d["tam"][1]) if d.has("tam") else D.MAPA
+	semilla = int(d.get("semilla", 1))
 	estrellas = []
 	for y in d["estrellas"]:
 		var e: Dictionary = y.duplicate(true)
