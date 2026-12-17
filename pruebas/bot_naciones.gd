@@ -8,6 +8,7 @@ func _ready() -> void:
 	var estilo := "mixto"
 	var ver := false
 	var detalle := 0
+	var guardia := true
 	var herencia := []                     # Como quedan los clanes en una partida normal de la tribu
 	for a in OS.get_cmdline_user_args():
 		var p := a.split("=")
@@ -16,6 +17,7 @@ func _ready() -> void:
 			"anos": anos = int(p[1])
 			"estilo": estilo = p[1]
 			"tribu": herencia = {"amigos": ["aliado", "aliado", "aliado", "aliado", "libre", "aliado", "aliado"], "fuertes": ["dominado", "dominado", "dominado", "dominado", "dominado", "dominado", "libre"], "mixta": ["aliado", "dominado", "aliado", "dominado", "aliado", "aliado", "libre"]}[p[1]]
+			"guardia": guardia = p[1] == "1"
 			"detalle": detalle = int(p[1])
 			"ver": ver = p[1] == "1"
 	var gana := {}
@@ -27,6 +29,7 @@ func _ready() -> void:
 		var s := Naciones.new(mapa)
 		s.fundar("Tu nación", Color("7df3e1"), {}, herencia)
 		s.heredar(herencia, {})
+		s.guardia = guardia
 		s.nac[0]["gusto"] = {"general": {"guerra": 1.0, "dinero": 0.4, "ciencia": 0.35}, "banquero": {"guerra": 0.35, "dinero": 1.0, "ciencia": 0.45}, "cientifico": {"guerra": 0.4, "dinero": 0.45, "ciencia": 1.1}, "mixto": {"guerra": 0.6, "dinero": 0.8, "ciencia": 0.7}, "habil": {"guerra": 0.5, "dinero": 1.0, "ciencia": 0.7}, "guerrero": {"guerra": 1.0, "dinero": 0.7, "ciencia": 0.5}, "mercader": {"guerra": 0.35, "dinero": 1.2, "ciencia": 0.5}, "quieto": {"guerra": 0.0, "dinero": 0.0, "ciencia": 0.0}}[estilo]
 		var antes := 0
 		var linea := PackedStringArray()
@@ -108,31 +111,37 @@ func _habil(s: Naciones, estilo: String) -> void:
 				break
 		if not yo["guerra"][lider] and s.fuerza(0) > s.fuerza(lider) * 0.8:
 			s.declarar(0, lider)
+	yo["manual"] = estilo == "guerrero"
 	_atacar_junto(s)
 	s.pensar(0)
 	yo["impuesto"] = 1 if yo["animo"] > 45.0 else 0
 
 
-## Como lo haría una persona: junta las tropas de todas las regiones vecinas y entra donde alcanza.
+## Como lo haría una persona con los botones del juego: junta lo que haga falta, llegan al mismo tiempo, y defiende lo que peligra.
 func _atacar_junto(s: Naciones) -> void:
 	var yo: Dictionary = s.nac[0]
 	if not yo["guerra"].has(true):
 		return
+	for p in s.peligros(0):
+		if p["contra"] * 1.25 > p["mia"] + p["viene"]:
+			s.mandar(0, Consejero.ayuda(s, p), p["r"], false)
+	for r in s.reg.size():                     # Salirse de las batallas perdidas
+		if s.reg[r]["dueno"] != 0 and s.hay_pelea(r):
+			var f := s.fuerza_tropas(s.tropas_de(r, 0), 0)
+			if f > 0.0 and f < s.defensa(r) * 0.6:
+				s.retirar(0, r)
 	var mejor := -1
-	var v := 1.2
+	var v := 0.0
 	for r in s.reg.size():
 		var d: int = s.reg[r]["dueno"]
-		if d <= 0 or not yo["guerra"][d]:
+		if d <= 0 or not yo["guerra"][d] or s.marchas.any(func(m): return m["n"] == 0 and m["ruta"][-1] == r):
 			continue
-		var f := 0.0
-		for x in s.c.vecinos[r]:
-			if s.reg[x]["dueno"] == 0:
-				f += s.fuerza_tropas(s.tropas_de(x, 0), 0)
-		var k := f / maxf(s.defensa(r), 1.0) * (1.3 if s.reg[r]["capital"] == d else 1.0)
+		var l := s.bastantes(0, r, s.defensa(r) * 1.5)
+		if Consejero.suma(l) < s.defensa(r) * 1.3:
+			continue
+		var k: float = (4.0 + s.usados(r) + s.reg[r]["gente"]) * (2.5 if s.reg[r]["capital"] == d else 1.0) / (s.defensa(r) + 8.0)
 		if k > v:
 			v = k
 			mejor = r
 	if mejor >= 0:
-		for x in s.c.vecinos[mejor]:
-			if s.reg[x]["dueno"] == 0 and not s.hay_pelea(x):
-				s.mover(0, x, mejor)
+		s.mandar(0, s.bastantes(0, mejor, s.defensa(mejor) * 1.5), mejor)

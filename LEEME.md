@@ -14,6 +14,7 @@ si te muerden salen espinas, si cantas sale una cresta.
 - **La ciudad:** un continente con 34 regiones y seis naciones. Cada región produce según su terreno y sus edificios; hay un
   mercado mundial con precios que cambian, 16 inventos, vehículos, tratados y guerras. Se gana con la mitad del continente,
   con el 42% de la economía del mundo durante un año o con el Proyecto Estrella. Los rivales pueden ganar antes.
+  Las tropas se arrastran en el mapa; hay alertas para defender, consejos y una práctica guiada.
 
 En la portada hay un botón para **saltar de etapa**, solo para probar: hay que quitarlo antes de publicar
 (`scripts/menu.gd`, junto a `_saltar`).
@@ -53,7 +54,7 @@ Sonidos: `sonido/`, con el mismo nombre de archivo. Corales e ícono: `arte/`.
     godot --headless --fixed-fps 30 res://pruebas/bot_tierra.tscn -- partidas=3 minutos=30 estilo=mixto
     godot --headless res://pruebas/bot_aldea.tscn -- partidas=3 dias=25 estilo=canto        # o guerra, o mixto
     godot --headless res://pruebas/bot_naciones.tscn -- partidas=30 tribu=mixta estilo=habil   # guerrero, mercader, mixto, quieto
-    xvfb-run -a godot --rendering-driver opengl3 res://pruebas/fotos.tscn -- fotos=/tmp        # también fotos_tierra, fotos_aldea y fotos_naciones
+    xvfb-run -a godot --rendering-driver opengl3 res://pruebas/fotos.tscn -- fotos=/tmp        # también fotos_tierra, fotos_aldea, fotos_naciones y fotos_tropas
     xvfb-run -a godot --rendering-driver opengl3 --resolution 400x240 res://pruebas/demos.tscn -- fotos=/tmp tierra=1
 
 La primera revisa las reglas, las de bot juegan solas para medir la dificultad y las demás toman retratos.

@@ -4,6 +4,7 @@ extends Node
 
 var o: Oceano
 var fallos := 0
+var listas := 0                       ## Partes que llegaron al final: un error de código corta la suya sin contar como falla
 
 
 func ok(c: bool, n: String) -> void:
@@ -193,6 +194,8 @@ func _ready() -> void:
 	await tierra()
 	await tribu()
 	await ciudad()
+	await tropas()
+	ok(listas == 4, "las 4 etapas se probaron completas (%d)" % listas)
 	Especie.borrar()
 	print("Fallos: %d" % fallos)
 	get_tree().quit(1 if fallos else 0)
@@ -366,7 +369,7 @@ func tierra() -> void:
 	t.cuerpo.cambiar(Especie.genes, 11.0)
 	await cuadros(10)
 	ok(Especie.opciones().is_empty() and Especie.genes_con({"mutacion": "", "costumbre": ""}) == Especie.genes, "con todo al máximo solo crece")
-
+	listas += 1
 
 # --- Tribu ---
 var a: Aldea
@@ -571,6 +574,7 @@ func tribu() -> void:
 	a.panel.cerrar()
 	Especie.empacar = Callable()
 	a.queue_free()
+	listas += 1
 
 
 # ==================== Naciones ====================
@@ -836,3 +840,223 @@ func ciudad() -> void:
 	Especie.empacar = Callable()
 	m.queue_free()
 	await get_tree().process_frame
+	listas += 1
+
+
+# ==================== Tropas ====================
+func _meter(x: Naciones, r: int, n: int, tipos: Array) -> void:
+	for t in tipos:
+		x.reg[r]["tropas"].append({"n": n, "t": t, "v": DatosNaciones.VEHICULOS[t]["vida"]})
+
+
+## Un gesto de verdad: aprieta en a, arrastra y suelta en b.
+func _gesto(a: Vector2, b: Vector2) -> void:
+	for k in 8:
+		var e: InputEvent
+		if k == 0 or k == 7:
+			e = InputEventMouseButton.new()
+			e.button_index = MOUSE_BUTTON_LEFT
+			e.pressed = k == 0
+		else:
+			e = InputEventMouseMotion.new()
+			e.relative = (b - a) / 6.0
+		e.position = a if k == 0 else a.lerp(b, minf(k / 6.0, 1.0))
+		if k == 0:
+			m._unhandled_input(e)
+		else:
+			m._input(e)
+		await get_tree().process_frame
+
+
+func tropas() -> void:
+	print("Tropas")
+	seed(21)
+	Especie.empacar = Callable()
+	Especie.nueva(31)
+	Especie.genes["pares"] = 2
+	Especie.etapa = "tribu"
+	Especie.tribu = {"clanes": [], "tradiciones": {}}
+	Especie.fundar_ciudad()
+	await abrir_mapa()
+	var s := m.s
+	s.practica = true                          # Los rivales quietos, para medir solo el movimiento
+	s.libre = true
+	var cap: int = s.nac[0]["capital"]
+	for r in s.reg.size():
+		s.reg[r]["tropas"] = []
+		if s.reg[r]["capital"] < 0:
+			s._tomar(r, Naciones.LIBRE)
+	var v: Array = m.c.vecinos[cap]
+	for r in v:
+		s._tomar(r, 0)
+	var lejos := -1
+	var puente := -1
+	for r in v:
+		for w in m.c.vecinos[r]:
+			if s.reg[w]["dueno"] < 0 and not w in v and lejos < 0:
+				lejos = w
+				puente = r
+	s._tomar(lejos, 2)
+	s.reg[lejos]["mil"] = s.milicia_max(lejos)
+	var otra: int = v.filter(func(r): return r != puente)[0]
+	_meter(s, cap, 0, ["blindado", "blindado"])
+	m.ritmo = 0
+	m._cam_f = m.c.lugares[cap]
+	await cuadros(3)
+	await _gesto(m.puesto_bandera(cap) + Vector2(4, 0), m.a_pantalla(m.c.lugares[otra]))
+	ok(s.marchas.size() == 1 and s.marchas[0]["ruta"][-1] == otra and m.modo == "", "arrastrar la banderita mueve las tropas")
+	ok(m.hechos.has("mover") and s.falta(s.marchas[0]) > 0.2, "y se sabe cuánto tardan")
+	var t := s.falta(s.marchas[0])
+	meses(t + 0.15)
+	ok(s.tropas_de(otra, 0).size() == 2, "llegan cuando se dijo")
+	await _gesto(m.puesto_bandera(otra) + Vector2(4, 0), m.puesto_bandera(otra) + Vector2(9, 3))
+	ok(s.marchas.is_empty() and m.modo == "", "soltar donde mismo no hace nada")
+	m._cam_f += Vector2(0, 40)
+	await cuadros(1)
+	var antes := m._cam_f
+	var suelo := Vector2(40, 60)
+	while m._tropas_en(suelo) >= 0:
+		suelo.x += 20
+	await _gesto(suelo, suelo + Vector2(24 if m._cam_f.x > 500.0 else -24, 0))
+	ok(s.marchas.is_empty() and m._cam_f != antes, "fuera de una banderita, arrastrar mueve el mapa")
+	m.ordenar(otra, lejos)
+	ok(m.panel._cual == "guerra" and s.marchas.is_empty(), "sin guerra, primero pregunta")
+	m.panel.cerrar()
+	s.nac[0]["guerra"][2] = true
+	s.nac[2]["guerra"][0] = true
+	_meter(s, lejos, 2, ["blindado", "blindado", "canon", "canon", "blindado"])
+	m.ordenar(otra, lejos)
+	ok(m.panel._cual == "ataque" and s.marchas.is_empty(), "si no alcanza, avisa antes de mandarlas")
+	m.panel.cerrar()
+	_meter(s, cap, 0, ["blindado", "canon", "canon", "blindado", "dirigible"])
+	_meter(s, puente, 0, ["blindado", "canon", "rodador"])
+	var g := s.grupos(0, lejos)
+	ok(g.size() == 3 and g[0]["r"] == puente and g[0]["t"] <= g[1]["t"] and g[1]["t"] <= g[2]["t"], "ve los grupos, del más cercano al más lejano")
+	ok(s.mandar(0, g, lejos) == 10, "los manda a todos")
+	var ll := s.marchas.map(func(x): return s.falta(x))
+	ok(ll.max() - ll.min() < 0.05, "y llegan al mismo tiempo")
+	ok(s.regresar(s.marchas[0]) and s.tropas_de(puente, 0).size() == 3, "se pueden regresar")
+	s.marchas.clear()
+	s.reg[cap]["tropas"] = []
+	s.reg[otra]["tropas"] = []
+	s.reg[puente]["tropas"] = []
+
+	s.guardia = false
+	_meter(s, cap, 0, ["blindado", "blindado", "canon", "blindado"])
+	s.reg[lejos]["tropas"] = []
+	_meter(s, lejos, 2, ["rodador", "rodador", "rodador"])
+	s.mover(2, lejos, puente)
+	var p := s.peligros(0)
+	ok(p.size() == 1 and p[0]["r"] == puente and p[0]["llega"] > 0.0 and p[0]["n"] == 2, "avisa del ataque antes de que llegue")
+	ok(absf(s.defensa(puente) - p[0]["mia"]) < 0.1, "y la defensa no cuenta a los que atacan")
+	var d := Consejero.peligro(m)
+	ok(d["urgente"] and d["botones"][0][0].begins_with("Defender"), "la tarjeta ofrece defender")
+	d["botones"][0][1].call()
+	ok(s.marchas.any(func(x): return x["n"] == 0 and x["ruta"][-1] == puente), "Defender manda a las más cercanas")
+	ok(Consejero.peligro(m)["botones"][0][0] == "Ver", "y ya no pide más")
+	meses(9)
+	ok(s.reg[puente]["dueno"] == 0 and not s.hay_pelea(puente), "la región se salva")
+	s.mover(0, puente, cap)
+	meses(4)
+	s.guardia = true
+	for x in s.reg[cap]["tropas"]:
+		x["v"] = DatosNaciones.VEHICULOS[x["t"]]["vida"]
+	_meter(s, lejos, 2, ["rodador", "rodador", "rodador"])
+	s.mover(2, lejos, puente)
+	s.avanzar(0.3)
+	ok(s.marchas.any(func(x): return x["n"] == 0), "la defensa sola responde sin que hagas nada")
+	meses(14)
+	ok(s.reg[puente]["dueno"] == 0 and s.tropas_de(puente, 0).is_empty() and not s.tropas_de(cap, 0).is_empty(), "y al terminar vuelven a su lugar")
+	_meter(s, lejos, 0, ["rodador"])
+	s.reg[lejos]["mil"] = 400.0
+	s.reg[lejos]["tropas"] = s.tropas_de(lejos, 0)
+	s.reg[lejos]["mil"] = 0.0
+	s.reg[lejos]["edif"].erase("muralla")
+	s.avanzar(0.45)
+	ok(s.reg[lejos]["dueno"] == 2 and s.reg[lejos]["toma"] > 0.0, "una región sin defensa no cae de inmediato")
+	ok(s.retirar(0, lejos) and s.tropas_de(lejos, 0).is_empty(), "se puede retirar de una batalla")
+	var q := {"x": s.empacar()}
+	var vuelta: Dictionary = JSON.parse_string(JSON.stringify(q))["x"]
+	s.desempacar(vuelta, {})
+	ok(s.marchas.size() == vuelta["marchas"].size() and typeof(s.marchas[0]["tropas"][0]["n"]) == TYPE_INT, "las marchas se guardan")
+
+	vuelta = JSON.parse_string(JSON.stringify(s.empacar()))      # Como las guardaba la 0.6.0
+	vuelta.erase("guardia")
+	for x in vuelta["marchas"]:
+		x.erase("espera")
+	s.desempacar(vuelta, {})
+	meses(3)
+	ok(s.guardia and s.marchas.is_empty(), "una partida de la 0.6.0 sigue igual")
+
+	print("Consejos")
+	s.marchas.clear()
+	m.hechos.clear()
+	m.mision = 5
+	ok(Consejero.consejos(m)[0]["clave"] == "practica", "primero ofrece la práctica")
+	m.hechos["practica"] = true
+	s.nac[0]["bienes"]["comida"] = 3.0
+	s.nac[0]["cambio"]["comida"] = -2.0
+	s.nac[0]["dinero"] = 900.0
+	s.reg[cap]["edif"].erase("cuartel")
+	s.mes = 30.0
+	var claves := Consejero.consejos(m).map(func(x): return x["clave"])
+	ok("comida" in claves and "taller" in claves, "avisa de la comida y del taller que falta")
+	for x in Consejero.consejos(m):            # Todos los botones tienen que funcionar
+		if x["clave"] != "practica":
+			x["botones"][0][1].call()
+			await get_tree().process_frame
+			m.panel.cerrar()
+	s.reg[cap]["edif"]["cuartel"] = 1
+	s.nac[0]["guerra"][2] = true
+	s.nac[2]["guerra"][0] = true
+	s.reg[lejos]["tropas"] = []
+	s._tomar(lejos, 2)
+	_meter(s, puente, 0, ["blindado", "blindado", "canon", "canon"])
+	claves = Consejero.consejos(m).map(func(x): return x["clave"])
+	ok("blanco%d" % lejos in claves, "señala un blanco fácil")
+	s.reg[puente]["tropas"] = []
+	_meter(s, lejos, 2, ["rodador", "rodador", "rodador", "rodador", "rodador"])
+	s.nac[0]["inventos"]["acero"] = true
+	claves = Consejero.consejos(m).map(func(x): return x["clave"])
+	ok("contra2rodador" in claves and "frontera%d" % puente in claves, "dice qué vehículo le gana y qué frontera reforzar")
+	m.panel.abrir_ejercito()
+	await cuadros(2)
+	m.panel.cerrar()
+	ok(Consejero.consejos(m).all(func(x): return Interfaz.ICONOS.has(x["icono"])), "todos los consejos tienen ícono")
+
+	print("Práctica")
+	Especie.guardar()
+	var guardado := JSON.stringify(Especie.nacion)
+	MapaNaciones.practicar = true
+	await abrir_mapa()
+	s = m.s
+	var pr := m.practica
+	ok(pr != null and pr.junto >= 0 and pr.orilla >= 0 and pr.rival >= 0 and pr.junto != pr.orilla, "la práctica arma su mapa")
+	m.set_process(false)
+	ok(pr.mano().size() == 2, "una mano enseña a arrastrar")
+	for k in 4:
+		m._process(0.05)
+	await _gesto(m.puesto_bandera(pr.cap) + Vector2(4, 0), m.a_pantalla(m.c.lugares[pr.junto]))
+	for paso in 3:
+		for k in 900:
+			m._process(0.05)
+			if pr.paso == 1 and not pr.hecho and paso == 0:
+				break
+			if pr.paso == 2 and paso == 1:
+				break
+			if pr.paso == 3:
+				break
+		if paso == 0:
+			ok(pr.paso == 1 and not s.peligros(0).is_empty(), "al llegar, empieza el ataque")
+			Consejero.peligro(m)["botones"][0][1].call()
+		elif paso == 1:
+			ok(pr.paso == 2, "se defiende la región")
+			m._tocar(m.c.lugares[pr.rival])
+			m.panel.buscar_boton("Atacar").pressed.emit()
+	ok(pr.paso == 3 and s.reg[pr.rival]["dueno"] == 0, "se conquista la otra y termina")
+	ok(JSON.stringify(Especie.nacion) == guardado, "la partida guardada no cambia con la práctica")
+	m.panel.cerrar()
+	Especie.empacar = Callable()
+	m.queue_free()
+	await get_tree().process_frame
+	listas += 1

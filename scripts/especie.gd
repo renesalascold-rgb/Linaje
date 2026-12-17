@@ -32,7 +32,7 @@ var nacion_anos: Array = []        ## Los últimos años, para poder regresar si
 var nacion_completa := false
 var empacar := Callable()         ## Se llama antes de guardar, si hay una aldea abierta
 var hay_especie := false
-var ajustes := {"sonido": true, "musica": true, "vibrar": true}
+var ajustes := {"sonido": true, "musica": true, "vibrar": true, "consejos": true}
 
 
 func _ready() -> void:

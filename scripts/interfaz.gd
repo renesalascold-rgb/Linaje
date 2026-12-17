@@ -110,6 +110,8 @@ const ICONOS := {
 	"mundo": ["..tggt..", ".ttgggt.", "tgttggtt", "tggtttgt", "ttgtttgg", "tttgttgt", ".ttggtt.", "..tttt.."],
 	"lupa": ["..www...", ".w...w..", "w.tt..w.", "w.t...w.", "w.....w.", ".w...wm.", "..www.mm", ".......m"],
 	"escudo": ["aaaaaaa.", "awaaaba.", "awaaaba.", "awaaaba.", ".aaaba..", ".aaaba..", "..aba...", "...a...."],
+	"tanque": ["........", "...ggg..", "..ggggww", ".ggggg..", "gggggggg", "aaaaaaaa", "awabawab", ".aaaaaa."],
+	"idea": ["..yyyy..", ".yywwyy.", ".ywyyyy.", ".yyyyyy.", "..yyyy..", "..yyyy..", "..aaaa..", "...bb..."],
 	"trato": ["........", ".yy..pp.", "yyyypppp", ".yyyppp.", "..ywwp..", "..wwww..", "...ww...", "........"],
 	"corazon": [".pp.pp..", "ppppppp.", "ppppppp.", ".ppppp..", "..ppp...", "...p....", "........", "........"],
 }

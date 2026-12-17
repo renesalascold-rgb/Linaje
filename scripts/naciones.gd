@@ -8,6 +8,8 @@ signal suceso(s: Dictionary)
 signal fin(quien: int, como: String)
 
 const LIBRE := -1
+const ASEDIO := 1.5                   ## Meses que tarda en caer una región ya sin defensa: da tiempo de ir a salvarla
+const EN_CASA := 1.6                  ## Las tropas van más rápido por tierra propia
 const GRACIA := 32.0                  ## Nadie te declara la guerra antes de este mes
 const D := preload("res://scripts/datos_naciones.gd")
 
@@ -25,6 +27,8 @@ var ganador := -1
 var libre := false                    ## Ya ganaste y sigues jugando sin final
 var como := ""
 var eventos: Array = []               ## Batallas y cambios recientes, para la vista: {tipo, r, ...}
+var guardia := true                   ## Tus tropas de junto van solas a defender y luego regresan
+var practica := false                 ## Mapa para practicar: los rivales no deciden nada
 var _prox_suceso := 9.0
 var _pelea := 0.0
 var _avisado := {}
@@ -120,6 +124,15 @@ func heredar(trato: Array, tradiciones: Dictionary) -> void:
 func tiene(n: int, inv: String) -> bool:
 	return nac[n]["inventos"].has(inv)
 
+func tropas_todas(n: int) -> Array:
+	var l := []
+	for r in reg.size():
+		l.append_array(tropas_de(r, n))
+	for m in marchas:
+		if m["n"] == n:
+			l.append_array(m["tropas"])
+	return l
+
 func unidades(n: int) -> int:
 	var t := 0
 	for r in reg:
@@ -188,7 +201,7 @@ func fuerza(n: int) -> float:
 
 ## Lo que cuesta vencer a una región: milicia más las tropas que la cuidan.
 func defensa(r: int) -> float:
-	return sqrt(maxf(reg[r]["mil"], 1.0) * (1.5 + reg[r]["mil"] * 0.07)) * 1.3 + fuerza_tropas(reg[r]["tropas"], reg[r]["dueno"])
+	return sqrt(maxf(reg[r]["mil"], 1.0) * (1.5 + reg[r]["mil"] * 0.07)) * 1.3 + fuerza_tropas(tropas_de(r, reg[r]["dueno"]), reg[r]["dueno"])
 
 ## De 0 a 1: cuánto de toda la ciencia hasta la estrella lleva.
 func avance_ciencia(n: int) -> float:
@@ -227,6 +240,8 @@ func avanzar(d: float) -> void:
 	while _pelea >= 0.2:
 		_pelea -= 0.2
 		_batallas()
+		if guardia:
+			_cuidar()
 	if int(mes) != antes:
 		_mes()
 
@@ -245,6 +260,8 @@ func _mes() -> void:
 			_comercio_auto(n)
 			_estudiar(n)
 	_mercado()
+	if practica:
+		return
 	for n in range(1, nac.size()):
 		if nac[n]["vivo"]:
 			pensar(n)
@@ -366,6 +383,7 @@ func _region(r: int) -> void:
 			_tomar(r, LIBRE)
 			aviso.emit("%s se independizó de %s" % [c.nombres[r], x["corto"]], r)
 	if not peleando:
+		q.erase("toma")
 		q["mil"] = minf(q["mil"] + milicia_max(r) * 0.07, milicia_max(r))
 	for k in q["inf"].keys():
 		q["inf"][k] = maxf(q["inf"][k] - 0.5, 0.0)
@@ -534,6 +552,7 @@ func sumar_influencia(r: int, n: int, cuanto: float) -> void:
 
 
 func _tomar(r: int, n: int) -> void:
+	reg[r].erase("toma")
 	reg[r]["dueno"] = n
 	reg[r]["inf"] = {}
 	reg[r]["mil"] = milicia_max(r) * 0.4
@@ -672,7 +691,10 @@ func mover(n: int, de: int, a: int, parte := 1.0) -> bool:
 	l = l.slice(0, maxi(ceili(l.size() * parte), 1))
 	for u in l:
 		reg[de]["tropas"].erase(u)
-	marchas.append({"n": n, "ruta": q, "i": 0, "t": 0.0, "tropas": l})
+		u.erase("casa")
+	marchas.append({"n": n, "ruta": q, "i": 0, "t": 0.0, "tropas": l, "espera": 0.0})
+	if n != 0 and reg[a]["dueno"] == 0:
+		eventos.append({"tipo": "vienen", "r": a, "n": n})
 	if reg[a]["dueno"] == LIBRE and n == 0 and not _avisado.has("libre%d" % a):
 		_avisado["libre%d" % a] = true
 		for m in range(1, nac.size()):
@@ -680,15 +702,207 @@ func mover(n: int, de: int, a: int, parte := 1.0) -> bool:
 	return true
 
 
+## Van al paso del más lento, y más rápido por sus propios caminos.
+func _paso(n: int, l: Array, a: int, b: int) -> float:
+	var v := 1e9
+	for u in l:
+		v = minf(v, D.VEHICULOS[u["t"]]["vel"])
+	return v * (1.5 if tiene(n, "riel") else 1.0) * (EN_CASA if reg[a]["dueno"] == n and reg[b]["dueno"] == n else 1.0)
+
+
+## Meses que tardan esas tropas en recorrer una ruta.
+func tarda(n: int, q: Array, l: Array) -> float:
+	var t := 0.0
+	for k in q.size() - 1:
+		t += c.lugares[q[k]].distance_to(c.lugares[q[k + 1]]) / _paso(n, l, q[k], q[k + 1])
+	return t
+
+
+## Meses que le faltan a una marcha para llegar.
+func falta(m: Dictionary) -> float:
+	var q: Array = m["ruta"].slice(m["i"])
+	return m.get("espera", 0.0) + tarda(m["n"], q, m["tropas"]) - m["t"] * tarda(m["n"], q.slice(0, 2), m["tropas"])
+
+
+## Meses que aguantaría una región si no llega ayuda.
+func aguante(r: int) -> float:
+	var q: Dictionary = reg[r]
+	var golpe := 0.0
+	var llega := 1e9
+	var quienes: Array = q["tropas"].filter(func(u): return u["n"] != q["dueno"])
+	if not quienes.is_empty():
+		llega = 0.0
+	for m in marchas:
+		if m["ruta"][-1] == r and m["n"] != q["dueno"] and q["dueno"] >= 0 and nac[q["dueno"]]["guerra"][m["n"]]:
+			quienes.append_array(m["tropas"])
+			llega = minf(llega, falta(m))
+	for u in quienes:
+		golpe += D.VEHICULOS[u["t"]]["dano"] * 1.25
+	var cuerpo: float = maxf(q["mil"], 0.0)
+	for u in tropas_de(r, q["dueno"]):
+		cuerpo += u["v"]
+	return llega + cuerpo / maxf(golpe, 0.1) + maxf(asedio(r) - q.get("toma", 0.0), 0.0)
+
+
+func asedio(r: int) -> float:
+	return (0.6 if reg[r]["dueno"] == LIBRE else ASEDIO) * (1.6 if reg[r]["edif"].has("muralla") else 1.0)
+
+
+## Tropas de n que podrían ir a r, de la que llega antes a la que llega después: [{r, f, t, k}].
+func grupos(n: int, r: int) -> Array:
+	var l := []
+	for de in reg.size():
+		if de == r or hay_pelea(de):
+			continue
+		var u := tropas_de(de, n)
+		if u.is_empty():
+			continue
+		var q := ruta(n, de, r)
+		if q.size() > 1:
+			l.append({"r": de, "f": fuerza_tropas(u, n), "t": tarda(n, q, u), "k": q.size() - 1})
+	l.sort_custom(func(a, b): return a["t"] < b["t"])
+	return l
+
+
+## Los grupos más cercanos que hacen falta para juntar `meta` de fuerza.
+func bastantes(n: int, r: int, meta: float) -> Array:
+	var l := []
+	var f := 0.0
+	for g in grupos(n, r):
+		if f >= meta:
+			break
+		l.append(g)
+		f += g["f"]
+	return l
+
+
+## Manda varios grupos a la vez. Con `juntos`, los de cerca esperan para que todos lleguen al mismo tiempo.
+func mandar(n: int, desde: Array, a: int, juntos := true) -> int:
+	var tope := 0.0
+	var cuantas := 0
+	if juntos:
+		for g in desde:
+			tope = maxf(tope, g["t"])
+	for g in desde:
+		if mover(n, g["r"], a):
+			var m: Dictionary = marchas[-1]
+			cuantas += m["tropas"].size()
+			if juntos:
+				m["espera"] = tope - g["t"]
+				continue
+			# Con prisa, los rápidos no esperan a los lentos
+			var lentos: Array = m["tropas"].filter(func(u): return D.VEHICULOS[u["t"]]["vel"] < 50.0)
+			if not lentos.is_empty() and lentos.size() < m["tropas"].size():
+				m["tropas"] = m["tropas"].filter(func(u): return D.VEHICULOS[u["t"]]["vel"] >= 50.0)
+				marchas.append({"n": n, "ruta": m["ruta"].duplicate(), "i": 0, "t": 0.0, "tropas": lentos, "espera": 0.0})
+	return cuantas
+
+
+## Da media vuelta: la marcha regresa a la región de la que salió.
+func regresar(m: Dictionary) -> bool:
+	var a: int = m["ruta"][m["i"]]
+	if reg[a]["dueno"] != m["n"]:
+		return false
+	marchas.erase(m)
+	if m["t"] < 0.05:
+		reg[a]["tropas"].append_array(m["tropas"])
+		return true
+	marchas.append({"n": m["n"], "ruta": [m["ruta"][m["i"] + 1], a], "i": 0, "t": 1.0 - m["t"], "tropas": m["tropas"], "espera": 0.0})
+	return true
+
+
+## Saca a las tropas de n de una batalla hacia la región propia más cercana.
+func retirar(n: int, r: int) -> bool:
+	var mejor := -1
+	var d := 1e9
+	for v in c.vecinos[r]:
+		if reg[v]["dueno"] == n and not hay_pelea(v) and c.lugares[v].distance_to(c.lugares[r]) < d:
+			d = c.lugares[v].distance_to(c.lugares[r])
+			mejor = v
+	return mejor >= 0 and mover(n, r, mejor)
+
+
+## Lo que amenaza a las regiones de n, lo más grave primero:
+## {r, contra, mia, viene (refuerzos en camino), ayuda (cuándo llegan), llega (meses, 0 si ya están ahí), n (quién)}.
+func peligros(n: int) -> Array:
+	var l := []
+	for r in regiones_de(n):
+		var contra := 0.0
+		var quien := -1
+		var llega := 1e9
+		for u in reg[r]["tropas"]:
+			if u["n"] != n:
+				quien = u["n"]
+				llega = 0.0
+		if quien >= 0:
+			contra = fuerza_tropas(reg[r]["tropas"].filter(func(u): return u["n"] != n), quien)
+		var viene := 0.0
+		var ayuda := 1e9
+		for m in marchas:
+			if m["ruta"][-1] != r:
+				continue
+			if m["n"] == n:
+				viene += fuerza_tropas(m["tropas"], n)
+				ayuda = minf(ayuda, falta(m))
+			elif nac[n]["guerra"][m["n"]]:
+				contra += fuerza_tropas(m["tropas"], m["n"])
+				llega = minf(llega, falta(m))
+				quien = m["n"] if quien < 0 else quien
+		if quien >= 0:
+			l.append({"r": r, "contra": contra, "mia": defensa(r), "viene": viene, "ayuda": ayuda, "llega": llega, "n": quien})
+	l.sort_custom(func(a, b): return a["contra"] - a["mia"] - a["viene"] > b["contra"] - b["mia"] - b["viene"])
+	return l
+
+
+## La defensa automática: ayudan las regiones de junto que no estén en peligro y, al terminar, vuelven a su lugar.
+func _cuidar() -> void:
+	var mal := peligros(0)
+	var ocupadas := {}
+	for p in mal:
+		ocupadas[p["r"]] = true
+	for p in mal:
+		var falta_f: float = p["contra"] * 1.25 - p["mia"] - p["viene"]
+		if falta_f <= 0.0:
+			continue
+		for g in grupos(0, p["r"]):
+			if falta_f <= 0.0:
+				break
+			if g["k"] > 1 or ocupadas.has(g["r"]):
+				continue
+			if mover(0, g["r"], p["r"]):
+				for u in marchas[-1]["tropas"]:
+					u["casa"] = g["r"]
+				falta_f -= g["f"]
+	for r in regiones_de(0):
+		if ocupadas.has(r):
+			continue
+		var casas := {}
+		for u in reg[r]["tropas"]:
+			if u.has("casa"):
+				casas[u["casa"]] = true
+		for k in casas:
+			var l: Array = reg[r]["tropas"].filter(func(u): return u.get("casa", -1) == k)
+			var q := ruta(0, r, k)
+			if k != r and reg[k]["dueno"] == 0 and q.size() > 1:
+				for u in l:
+					reg[r]["tropas"].erase(u)
+				marchas.append({"n": 0, "ruta": q, "i": 0, "t": 0.0, "tropas": l, "espera": 0.0})
+			for u in l:
+				u.erase("casa")
+
+
 func _marchar(d: float) -> void:
 	for m in marchas.duplicate():
-		var v := 1e9
-		for u in m["tropas"]:
-			v = minf(v, D.VEHICULOS[u["t"]]["vel"])
-		v *= 1.5 if tiene(m["n"], "riel") else 1.0
+		if m.get("espera", 0.0) > 0.0:
+			m["espera"] -= d
+			var s: int = m["ruta"][0]
+			if reg[s]["dueno"] == m["n"] and hay_pelea(s):    # Atacaron mientras esperaban: se quedan a pelear
+				marchas.erase(m)
+				reg[s]["tropas"].append_array(m["tropas"])
+			continue
 		var a: int = m["ruta"][m["i"]]
 		var b: int = m["ruta"][m["i"] + 1]
-		m["t"] += d * v / maxf(c.lugares[a].distance_to(c.lugares[b]), 1.0)
+		m["t"] += d * _paso(m["n"], m["tropas"], a, b) / maxf(c.lugares[a].distance_to(c.lugares[b]), 1.0)
 		if m["t"] >= 1.0:
 			m["i"] += 1
 			m["t"] = 0.0
@@ -736,7 +950,9 @@ func _batallas() -> void:
 			x["v"] -= (1.2 + q["mil"] * 0.030) * randf_range(0.7, 1.3) * (0.6 if x["t"] == "dirigible" else 1.0)
 		q["tropas"] = q["tropas"].filter(func(u): return u["v"] > 0.0)
 		if not q["tropas"].any(func(u): return u["n"] == d) and q["mil"] <= 0.0 and q["tropas"].any(func(u): return u["n"] == n):
-			_conquistar(r, n)
+			q["toma"] = q.get("toma", 0.0) + 0.2
+			if q["toma"] >= asedio(r):
+				_conquistar(r, n)
 
 
 func _disparo(u: Dictionary, contra: Array, q: Dictionary) -> void:
@@ -780,9 +996,9 @@ func _conquistar(r: int, n: int) -> void:
 	if n >= 0 and d >= 0:
 		nac[n]["dinero"] += 20.0 + 12.0 * usados(r)          # Botín
 		aviso.emit("%s conquistó %s" % [nac[n]["corto"] if n > 0 else "Tu ejército", c.nombres[r]], r)
-		for m in nac.size():                      # A nadie le gustan los conquistadores
-			if m != n and m != d:
-				_relacion(n, m, -5.0)
+		for m in nac.size():                      # A nadie le gustan los conquistadores, salvo a quien pelea contra lo mismo
+			if m != n and m != d and nac[m]["vivo"]:
+				_relacion(n, m, 3.0 if nac[m]["guerra"][d] else (-5.0 if nac[m]["trato"][d] else -2.0))
 	elif n == 0:
 		aviso.emit("Tomaste %s" % c.nombres[r], r)
 
@@ -994,7 +1210,8 @@ func pensar(n: int) -> void:
 	_ia_construir(n)
 	_ia_invertir(n)
 	_ia_tropas(n)
-	_ia_guerra(n)
+	if not x.get("manual", false):           # Los bots que mueven sus tropas por su cuenta
+		_ia_guerra(n)
 	if int(mes) % 6 == n % 6:
 		_ia_tratos(n)
 	x["impuesto"] = 2 if x["dinero"] < 20.0 and x["animo"] > 48.0 else (0 if x["animo"] < 38.0 else 1)
@@ -1272,7 +1489,7 @@ func empacar() -> Dictionary:
 		y["inf"] = inf
 		rs.append(y)
 	return {"version": 1, "mes": mes, "nac": ns, "reg": rs, "marchas": marchas.duplicate(true), "precios": precios.duplicate(), "historia": historia.duplicate(true), "base": _base.duplicate(),
-		"suceso": _prox_suceso, "avisado": _avisado.duplicate(), "terminado": terminado, "ganador": ganador, "libre": libre, "como": como}
+		"guardia": guardia, "suceso": _prox_suceso, "avisado": _avisado.duplicate(), "terminado": terminado, "ganador": ganador, "libre": libre, "como": como}
 
 
 func desempacar(d: Dictionary, genes: Dictionary) -> void:
@@ -1300,7 +1517,7 @@ func desempacar(d: Dictionary, genes: Dictionary) -> void:
 			inf[int(k)] = q["inf"][k]
 		q["inf"] = inf
 		for u in q["tropas"]:
-			u["n"] = int(u["n"])
+			_entero(u)
 		reg.append(q)
 	marchas = []
 	for y in d["marchas"]:
@@ -1309,7 +1526,7 @@ func desempacar(d: Dictionary, genes: Dictionary) -> void:
 		m["i"] = int(m["i"])
 		m["ruta"] = m["ruta"].map(func(r): return int(r))
 		for u in m["tropas"]:
-			u["n"] = int(u["n"])
+			_entero(u)
 		marchas.append(m)
 	precios = d["precios"].duplicate()
 	historia = d["historia"].duplicate(true)
@@ -1321,4 +1538,12 @@ func desempacar(d: Dictionary, genes: Dictionary) -> void:
 	terminado = d["terminado"]
 	ganador = int(d["ganador"])
 	libre = d.get("libre", false)
+	guardia = d.get("guardia", true)
 	como = d["como"]
+
+
+## El JSON regresa los números con decimales.
+func _entero(u: Dictionary) -> void:
+	u["n"] = int(u["n"])
+	if u.has("casa"):
+		u["casa"] = int(u["casa"])

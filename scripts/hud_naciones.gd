@@ -22,6 +22,16 @@ var _noticia_t := 0.0
 var _t := 0.0
 var _mision_t := 0.0
 var _ciencia_b: Button
+var _tarjeta: PanelContainer          ## Alerta de ataque o consejo, a la izquierda
+var _tarjeta_d := {}                  ## Lo que dice: ver Consejero
+var _tarjeta_l: Array = []            ## Sus letreros, para cambiar los números sin rehacerla
+var _esquina := 0
+var _tarjeta_t := 0.0                 ## Cuánto lleva a la vista
+var _revisa := 0.0
+var _descanso := 0.0                  ## Segundos sin consejos después de cerrar uno
+var _callados := {}                   ## Consejos cerrados: clave -> mes en que pueden volver
+var _modo_b := HBoxContainer.new()    ## Botones mientras se escoge a dónde van las tropas
+var _salir_b: Button
 var _tapa := false                    ## El panel de la derecha llega hasta arriba
 
 
@@ -33,10 +43,11 @@ func _ready() -> void:
 	_arriba.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_arriba.draw.connect(_dibujar)
 	add_child(_arriba)
-	_abajo.add_theme_constant_override("separation", 3)
+	_abajo.add_theme_constant_override("separation", 2)
 	add_child(_abajo)
-	for x in [["economia", "Economía", "dinero"], ["ciencia", "Ciencia", "ciencia"], ["naciones", "Naciones", "mundo"]]:
+	for x in [["economia", "Economía", "dinero"], ["ciencia", "Ciencia", "ciencia"], ["naciones", "Naciones", "mundo"], ["ejercito", "Ejército", "tanque"]]:
 		var b := _boton_icono(x[1], x[2], _menu.bind(x[0]))
+		b.custom_minimum_size.x = 59 if x[0] == "economia" else 57
 		_b[x[0]] = b
 		_abajo.add_child(b)
 	_b["lupa"] = _boton_icono("Cerca", "lupa", _acercar)
@@ -48,6 +59,15 @@ func _ready() -> void:
 	_ciencia_b = Interfaz.boton("ELIGE QUÉ INVENTAR", abrir_ciencia, true, 92)
 	_ciencia_b.visible = false
 	add_child(_ciencia_b)
+	_modo_b.add_theme_constant_override("separation", 3)
+	_b["mitad"] = Interfaz.boton("", func(): o.mitad = not o.mitad, false, 74)
+	_b["cancelar"] = Interfaz.boton("Cancelar", func(): o.modo = "", false, 60)
+	_modo_b.add_child(_b["mitad"])
+	_modo_b.add_child(_b["cancelar"])
+	add_child(_modo_b)
+	_salir_b = Interfaz.boton("Salir", o.salir_de_practica, false, 44)
+	_salir_b.visible = false
+	add_child(_salir_b)
 	_velo.color = Color(Interfaz.NOCHE, 0.72)
 	_velo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_velo.visible = false
@@ -55,7 +75,7 @@ func _ready() -> void:
 	o.toque.connect(_en_toque)
 	o.mision_nueva.connect(func(): _mision_t = 4.0)
 	o.acabo.connect(_al_acabar)
-	if o.s.mes < 0.5:
+	if o.s.mes < 0.5 and o.practica == null:
 		avisar("Tu aldea ya es una ciudad. Afuera hay otras cinco naciones", 6.0)
 
 
@@ -92,12 +112,22 @@ func _process(delta: float) -> void:
 	_b["lupa"].get_meta("rotulo").text = "Cerca" if o.esc > 1.5 else "Lejos"
 	var lado := _cual in ["region", "construir", "vehiculos"]
 	var limpio: bool = not _velo.visible and not o.congelado
-	_abajo.visible = limpio and not (lado and v.x < 360.0) and o.modo == ""
-	_b["lupa"].visible = limpio and not lado
-	_b["pausa"].visible = limpio and not (lado and _tapa)
+	var normal: bool = limpio and o.practica == null
+	_abajo.visible = normal and not (lado and v.x < 400.0) and o.modo == ""
+	_b["lupa"].visible = normal and not lado and o.modo != "arrastrar"
+	_b["pausa"].visible = normal and not (lado and _tapa) and o.modo != "arrastrar"
 	_b["vel"].visible = _b["pausa"].visible
+	_salir_b.visible = limpio and o.practica != null
+	_salir_b.position = Vector2(5 + margen.x, 4)
+	_modo_b.visible = limpio and o.modo in ["mover", "juntar"]
+	_modo_b.position = Vector2(5 + margen.x, v.y - ALTO_BOTON - 4)
+	if _modo_b.visible:
+		var l := o.s.tropas_de(o.de, 0) if o.modo == "mover" else []
+		_b["mitad"].visible = l.size() > 1
+		_b["mitad"].text = "Va la mitad" if o.mitad else "Van todas"
+	_ver_tarjeta(delta, limpio, v)
 	_arriba.visible = not _velo.visible
-	_ciencia_b.visible = limpio and _cual == "" and o.modo == "" and o.s.nac[0]["estudia"] == "" and o.mision > 0 and not o.s.disponibles(0).is_empty()
+	_ciencia_b.visible = normal and _cual == "" and o.modo == "" and o.s.nac[0]["estudia"] == "" and o.mision > 0 and not o.s.disponibles(0).is_empty()
 	_ciencia_b.position = Vector2(v.x - 96 - margen.y, v.y - 56)
 	if _t <= 0.0:
 		_t = 0.2
@@ -131,6 +161,9 @@ func _dibujar() -> void:
 	var v := c.size
 	var yo: Dictionary = o.s.nac[0]
 	var x := 5.0 + margen.x
+	if o.practica:
+		_dibujar_practica(c, v)
+		return
 	var ing: float = yo["ingreso"]
 	_ficha(Vector2(x, 4), 57, "dinero", "%d" % yo["dinero"], Interfaz.TINTA if yo["dinero"] >= 0.0 else Color("ff8f9c"))
 	Interfaz.texto(c, Vector2(x + 55, 13), "%+d" % roundi(ing), Color("8fe0a8") if ing >= 0.0 else Color("ff8f9c"), HORIZONTAL_ALIGNMENT_RIGHT)
@@ -151,19 +184,375 @@ func _dibujar() -> void:
 		_tira(Vector2(5 + margen.x, 29), D.MISIONES[o.mision][1], 12.0)
 		Interfaz.icono(c, Vector2(6 + margen.x, 30), "bandera")
 		Interfaz.texto(c, Vector2(16 + margen.x, 37), D.MISIONES[o.mision][1], Color("fff3b0") if _mision_t > 0.0 and int(_mision_t * 5.0) % 2 == 0 else Interfaz.SUAVE)
-	if o.modo == "mover":
-		Interfaz.texto(c, Vector2(v.x * 0.5, v.y - 14), "Toca a dónde van las tropas de " + o.c.nombres[o.de], Color("fff3b0"), HORIZONTAL_ALIGNMENT_CENTER)
-	if _aviso_t > 0.0 and not o.congelado:
-		var aw := Interfaz.fuente.get_string_size(_aviso, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
-		c.draw_rect(Rect2(roundf(v.x * 0.5 - aw * 0.5) - 4, 43, aw + 8, 12), Color(Interfaz.NOCHE, 0.7 * minf(_aviso_t * 2.0, 1.0)))
-		Interfaz.texto(c, Vector2(v.x * 0.5, 52), _aviso, Color(Interfaz.TINTA, minf(_aviso_t * 2.0, 1.0)), HORIZONTAL_ALIGNMENT_CENTER)
-	if not _noticias.is_empty() and o.modo == "":
+	if o.modo in ["mover", "juntar"]:
+		var t := "Toca a dónde van las tropas de " + o.c.nombres[o.de] if o.modo == "mover" else "Toca la región donde se juntan todas"
+		_tira(Vector2(5 + margen.x, v.y - 43), t)
+		Interfaz.texto(c, Vector2(7 + margen.x, v.y - 35), t, Color("fff3b0"))
+	_dibujar_aviso(c, v)
+	if not _noticias.is_empty() and o.modo == "" and not (_tarjeta and _tarjeta.visible and _tarjeta_d.has("r") and _esquina == 1):
 		var n: Dictionary = _noticias[0]
 		var ancho := Interfaz.fuente.get_string_size(n["t"], HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
 		var p := Vector2(5 + margen.x, v.y - 42)
 		c.draw_rect(Rect2(p, Vector2(ancho + 8, 11)), Color(Color("5a1c2c") if n["urgente"] else Interfaz.NOCHE, 0.8))
 		c.draw_rect(Rect2(p, Vector2(2, 11)), Color("ff7a6b") if n["urgente"] else Interfaz.ACENTO)
 		Interfaz.texto(c, p + Vector2(5, 8), n["t"], Color("ffd0c8") if n["urgente"] else Interfaz.TINTA)
+
+
+func _dibujar_aviso(c: Control, v: Vector2) -> void:
+	if _aviso_t <= 0.0 or o.congelado or o.modo != "":
+		return
+	var aw := Interfaz.fuente.get_string_size(_aviso, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
+	var y := 43.0
+	var x := roundf(v.x * 0.5 - aw * 0.5)
+	if _tarjeta and _tarjeta.visible:            # Debajo de la tarjeta, para no taparse
+		y = _tarjeta.position.y + _tarjeta.size.y + 3.0
+		x = 9.0 + margen.x
+	c.draw_rect(Rect2(x - 4, y, aw + 8, 12), Color(Interfaz.NOCHE, 0.8 * minf(_aviso_t * 2.0, 1.0)))
+	Interfaz.texto(c, Vector2(x, y + 9), _aviso, Color(Interfaz.TINTA, minf(_aviso_t * 2.0, 1.0)))
+
+
+# ==================== Alertas y consejos ====================
+func _ver_tarjeta(delta: float, limpio: bool, v: Vector2) -> void:
+	_tarjeta_t += delta
+	_revisa -= delta
+	_descanso -= delta
+	if _revisa <= 0.0:
+		_revisa = 0.4
+		_poner_tarjeta(_elegir_tarjeta())
+	if _tarjeta:
+		_tarjeta.visible = limpio and o.modo == ""
+		_tarjeta.position = _sitio_tarjeta(v)
+
+
+## A la izquierda, o en otra esquina si taparía la región en peligro.
+func _sitio_tarjeta(v: Vector2) -> Vector2:
+	var z := _tarjeta.size
+	var alto := 42.0 if o.practica == null else 30.0
+	var l := [Vector2(5 + margen.x, alto), Vector2(5 + margen.x, v.y - z.y - ALTO_BOTON - 8), Vector2(v.x - z.x - 5 - margen.y, alto)]
+	if not _tarjeta_d.has("r"):
+		return l[0]
+	var p := o.a_pantalla(o.c.lugares[_tarjeta_d["r"]])
+	if not Rect2(l[_esquina], z).grow(10.0).has_point(p):
+		return l[_esquina]
+	for k in 3:
+		if not Rect2(l[k], z).grow(14.0).has_point(p) and not (k == 2 and _cual != ""):
+			_esquina = k
+			break
+	return l[_esquina]
+
+
+func _elegir_tarjeta() -> Dictionary:
+	if o.s.terminado or o.congelado:
+		return {}
+	var p := Consejero.peligro(o)
+	if not p.is_empty() or o.practica != null or not Especie.ajustes.get("consejos", true):
+		return p
+	var l := Consejero.consejos(o).filter(func(x): return _callados.get(x["clave"], -1.0) < o.s.mes)
+	if l.is_empty() or _descanso > 0.0:
+		return {}
+	# El que ya se ve se queda un rato, para dar tiempo de leerlo; si nadie le hace caso, descansa
+	for x in l:
+		if x["clave"] == _tarjeta_d.get("clave", "") and _tarjeta_t < 12.0:
+			return x
+	if _tarjeta_t > 26.0 and l[0]["clave"] == _tarjeta_d.get("clave", "") and l[0]["clave"] != "practica":
+		_callados[l[0]["clave"]] = o.s.mes + 7.0
+		_descanso = 12.0
+		return {}
+	return l[0]
+
+
+func _poner_tarjeta(d: Dictionary) -> void:
+	if d.is_empty():
+		if _tarjeta:
+			_tarjeta.queue_free()
+			_tarjeta = null
+		_tarjeta_d = {}
+		return
+	if d["clave"] == _tarjeta_d.get("clave", ""):
+		_tarjeta_d = d
+		_tarjeta_l[0].text = d["texto"]
+		if d.has("texto2"):
+			_tarjeta_l[1].text = d["texto2"]
+		for k in d["botones"].size():
+			_tarjeta_l[2][k].text = d["botones"][k][0]
+		_tarjeta.reset_size()
+		return
+	if _tarjeta:
+		_tarjeta.queue_free()
+	var nueva: bool = d["urgente"] and not _tarjeta_d.get("urgente", false)
+	_tarjeta_d = d
+	_tarjeta_t = 0.0
+	_esquina = 0
+	var urge: bool = d["urgente"]
+	_tarjeta = PanelContainer.new()
+	_tarjeta.add_theme_stylebox_override("panel", Interfaz.caja(Color(Color("2c1020") if urge else Interfaz.FONDO, 0.94), Color("ff7a6b") if urge else Color("ffd166"), 4))
+	add_child(_tarjeta)
+	move_child(_tarjeta, _velo.get_index())
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	_tarjeta.add_child(v)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 4)
+	h.add_child(Interfaz.con_icono(d["icono"] if urge else "idea"))
+	var l1 := Interfaz.rotulo(d["texto"], Color("ffd0c8") if urge else Interfaz.TINTA, 8, false, 132)
+	h.add_child(l1)
+	v.add_child(h)
+	var l2: Label = null
+	if urge:
+		v.add_child(_dibujo_fijo(Vector2(144, 7), _barra_peligro))
+		l2 = Interfaz.rotulo(d["texto2"], Interfaz.SUAVE, 8, false, 144)
+		v.add_child(l2)
+	var bs := []
+	var fila := HBoxContainer.new()
+	fila.add_theme_constant_override("separation", 3)
+	for k in d["botones"].size():
+		var b := Interfaz.boton(d["botones"][k][0], func():
+			var f: Callable = _tarjeta_d["botones"][k][1] if k < _tarjeta_d.get("botones", []).size() else Callable()
+			_revisa = 0.0
+			if not urge:
+				_callados[d["clave"]] = o.s.mes + 2.0
+				_descanso = 8.0
+				_poner_tarjeta({})
+			if f.is_valid():
+				f.call(), k == 0 and d["botones"][k][0] != "Ver", 0)
+		b.custom_minimum_size = Vector2(0, 21)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bs.append(b)
+		fila.add_child(b)
+	if not urge:
+		var x := Interfaz.boton("X", func():
+			if d["clave"] == "practica":
+				o.hechos["practica"] = true
+			_callados[d["clave"]] = o.s.mes + 14.0
+			_descanso = 12.0
+			_poner_tarjeta({}), false, 22)
+		x.custom_minimum_size.y = 21
+		fila.add_child(x)
+	v.add_child(fila)
+	_tarjeta_l = [l1, l2, bs]
+	if nueva and o.practica == null:
+		_noticias = _noticias.filter(func(n): return not n["urgente"])
+
+
+func _dibujo_fijo(tam: Vector2, f: Callable) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = tam
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.draw.connect(f.bind(c))
+	get_tree().process_frame.connect(c.queue_redraw)
+	return c
+
+
+## Tu defensa, la ayuda en camino y la fuerza de ellos.
+func _barra_peligro(c: Control) -> void:
+	if not _tarjeta_d.has("barra"):
+		return
+	var b: Array = _tarjeta_d["barra"]
+	var t: float = maxf(b[0] + b[1] + b[2], 1.0)
+	var w := c.size.x - 44.0
+	var a := roundf(w * b[0] / t)
+	var m := roundf(w * b[1] / t)
+	Interfaz.texto(c, Vector2(0, 7), "%d" % (b[0] + b[1]), Interfaz.ACENTO)
+	Interfaz.texto(c, Vector2(c.size.x, 7), "%d" % b[2], b[3].lightened(0.2), HORIZONTAL_ALIGNMENT_RIGHT)
+	c.draw_rect(Rect2(22, 0, w, 7), b[3])
+	c.draw_rect(Rect2(22, 0, a, 7), Interfaz.ACENTO)
+	for k in int(m):
+		if int(k + o.tiempo * 8.0) % 4 < 2:
+			c.draw_rect(Rect2(22 + a + k, 0, 1, 7), Interfaz.ACENTO)
+	c.draw_rect(Rect2(22 + a + m - 1, -1, 2, 9), Color.WHITE)
+
+
+## El botón principal de la tarjeta, para que la práctica lo señale.
+func boton_tarjeta() -> Button:
+	return _tarjeta_l[2][0] if _tarjeta and _tarjeta.visible and not _tarjeta_l.is_empty() else null
+
+
+func buscar_boton(t: String, n: Node = self) -> Button:
+	for h in n.get_children():
+		if h is Button and h.is_visible_in_tree() and h.text.begins_with(t):
+			return h
+		var b := buscar_boton(t, h)
+		if b:
+			return b
+	return null
+
+
+# ==================== Práctica ====================
+func _dibujar_practica(c: Control, v: Vector2) -> void:
+	var p := o.practica
+	if p.paso < 3:
+		_tira(Vector2(53 + margen.x, 10), "Práctica · %d de 3" % (p.paso + 1))
+		Interfaz.texto(c, Vector2(55 + margen.x, 18), "Práctica · %d de 3" % (p.paso + 1), Interfaz.SUAVE)
+	var t := p.texto()
+	if t != "" and o.modo == "":
+		var w := minf(Interfaz.fuente.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x + 1, 190.0 if _cual == "" else 146.0)
+		var alto := Interfaz.fuente.get_multiline_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, w, 8).y
+		var q := Vector2(roundf((v.x - w) * 0.5) if _cual == "" else 9.0 + margen.x, v.y - alto - 12)
+		c.draw_rect(Rect2(q - Vector2(5, 4), Vector2(w + 10, alto + 8)), Interfaz.ACENTO if not p.hecho else Interfaz.LINEA)
+		c.draw_rect(Rect2(q - Vector2(4, 3), Vector2(w + 8, alto + 6)), Interfaz.FONDO)
+		c.draw_multiline_string(Interfaz.fuente, q + Vector2(0, Interfaz.fuente.get_ascent(8)), t, HORIZONTAL_ALIGNMENT_LEFT, w, 8, -1, Interfaz.TINTA)
+	var l := p.mano()
+	if l.is_empty():
+		return
+	var k := fposmod(o.tiempo, 2.2) / 2.2
+	var a: Vector2 = l[0]
+	var b: Vector2 = l[-1]
+	var dedo := a.lerp(b, smoothstep(0.15, 0.75, k)) if l.size() > 1 else a
+	var aprieta := (k > 0.1 and k < 0.85) if l.size() > 1 else fposmod(o.tiempo, 1.0) < 0.5
+	if l.size() > 1:
+		for i in int(a.distance_to(dedo) / 5.0):
+			Cuerpo.px(c, a.move_toward(b, i * 5.0).round(), Color("eafff8"), 2.0)
+	c.draw_arc(a, 10.0 + sin(o.tiempo * 5.0) * 1.5, 0, TAU, 20, Color("fff3b0"), 1.0)
+	_mano(c, dedo, aprieta)
+
+
+## Una manita que apunta con el dedo.
+func _mano(c: Control, p: Vector2, aprieta: bool) -> void:
+	p = p.round() + (Vector2.ZERO if aprieta else Vector2(2, 3))
+	if aprieta:
+		c.draw_arc(p, 4.0, 0, TAU, 12, Color(1, 1, 1, 0.9), 1.0)
+	var f := ["..n.....", ".nwn....", ".nwn....", ".nwnnn..", ".nwnwnn.", "nnwwwwwn", "nwwwwwwn", "nwwwwwwn", ".nwwwwn.", ".nwwwwn."]
+	for y in f.size():
+		for x in 8:
+			if f[y][x] != ".":
+				c.draw_rect(Rect2(p + Vector2(x - 2, y), Vector2.ONE), Interfaz.NOCHE if f[y][x] == "n" else Color("fffdf0"))
+
+
+func fin_practica() -> void:
+	Sonido.tocar("evolucion")
+	var v := _abrir("practica", 4)
+	v.add_child(Interfaz.rotulo("Ya sabes mover tus tropas", Interfaz.ACENTO, 16))
+	for x in [["tanque", "Arrastra tu ejército a donde quieras. Antes de soltar te dice si ganaría."], ["escudo", "Cuando te ataquen, toca Defender. Las regiones de junto ayudan solas."],
+			["lanza", "Antes de atacar, junta fuerza: en Ejército puedes reunir a todas."], ["martillo", "Cada vehículo le gana a otro. Revisa cuáles usa tu rival."]]:
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 6)
+		h.add_child(Interfaz.con_icono(x[0]))
+		h.add_child(Interfaz.rotulo(x[1], Interfaz.TINTA, 8, false, 240))
+		v.add_child(h)
+	_fila(v, [Interfaz.boton("Otra vez", o.ir_a_practica, false, 70), Interfaz.boton("Volver a mi partida", o.salir_de_practica, true, 120)])
+
+
+# ==================== Ejército ====================
+func abrir_ejercito() -> void:
+	var s := o.s
+	var v := _abrir("ejercito", 3)
+	var det: Dictionary = s.nac[0]["det"]
+	_titulo(v, "Ejército · fuerza %d · cuesta $%d al mes" % [s.fuerza(0), -det["tropas"]])
+	var lista := VBoxContainer.new()
+	lista.add_theme_constant_override("separation", 2)
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.custom_minimum_size = Vector2(296, 96)
+	sc.add_child(lista)
+	v.add_child(sc)
+	var hay := false
+	for r in s.reg.size():
+		var l := s.tropas_de(r, 0)
+		if l.is_empty():
+			continue
+		hay = true
+		var mia: bool = s.reg[r]["dueno"] == 0
+		var pelea := s.hay_pelea(r)
+		var estado := "Peleando" if pelea and mia else ("Atacando" if pelea else "Lista")
+		var b := Interfaz.boton("Mover" if mia else "Retirar", func():
+			if mia:
+				mover_desde(r)
+			else:
+				s.retirar(0, r)
+				abrir_ejercito(), mia, 56)
+		_renglon(lista, o.c.nombres[r], estado, Color("ff9a8a") if pelea else Interfaz.SUAVE, l, r, b)
+	for m in s.marchas:
+		if m["n"] != 0:
+			continue
+		hay = true
+		var a: int = m["ruta"][-1]
+		_renglon(lista, "A " + o.c.nombres[a], "Llegan en " + MapaNaciones.meses(s.falta(m)), Color("fff3b0"), m["tropas"], a, Interfaz.boton("Regresar", func():
+			if not s.regresar(m):
+				avisar("Ya no tienen a dónde regresar")
+			abrir_ejercito(), false, 56))
+	if not hay:
+		lista.add_child(Interfaz.rotulo("Todavía no tienes vehículos. Construye un taller de guerra y fabrícalos ahí.", Interfaz.SUAVE, 8, true, 290))
+	var g: Button
+	g = Interfaz.boton("", func():
+		s.guardia = not s.guardia
+		g.text = "Defensa sola: " + ("sí" if s.guardia else "no"), false, 100)
+	g.text = "Defensa sola: " + ("sí" if s.guardia else "no")
+	var j := Interfaz.boton("Juntar todas", func():
+		cerrar()
+		o.modo = "juntar"
+		if o.esc < 1.5:
+			o.acercar(false), false, 84)
+	j.disabled = s.unidades(0) < 2
+	_fila(v, [j, g, Interfaz.boton("Practicar", o.ir_a_practica, false, 74)])
+	v.add_child(Interfaz.rotulo("Con la defensa sola, las regiones de junto ayudan cuando te atacan y luego regresan", Interfaz.SUAVE, 8, true, 290))
+
+
+func _renglon(lista: VBoxContainer, nombre: String, estado: String, col: Color, tropas: Array, r: int, b: Button) -> void:
+	var s := o.s
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 4)
+	var cuenta := {}
+	for u in tropas:
+		cuenta[u["t"]] = cuenta.get(u["t"], 0) + 1
+	var f := s.fuerza_tropas(tropas, 0)
+	var ir := Interfaz.boton("", func():
+		cerrar()
+		o.centrar(o.c.lugares[r]), false, 226)
+	ir.custom_minimum_size.y = 22
+	var c := Control.new()
+	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.draw.connect(func():
+		Interfaz.texto(c, Vector2(5, 10), nombre)
+		Interfaz.texto(c, Vector2(5, 19), estado, col)
+		Interfaz.icono(c, Vector2(96, 7), "escudo")
+		Interfaz.texto(c, Vector2(107, 14), "%d" % f, Interfaz.ACENTO)
+		var x := 140.0
+		for t in cuenta:
+			sprite(c, t, Vector2(x, 19), s.nac[0]["color"])
+			Interfaz.texto(c, Vector2(x + 8, 20), str(cuenta[t]), Color("fff3b0"))
+			x += 27.0)
+	ir.add_child(c)
+	h.add_child(ir)
+	b.custom_minimum_size.y = 22
+	h.add_child(b)
+	lista.add_child(h)
+
+
+## Empieza a escoger el destino de las tropas de una región.
+func mover_desde(r: int) -> void:
+	cerrar()
+	o.de = r
+	o.mitad = false
+	o.modo = "mover"
+	o.elegida = -1
+	if o.esc < 1.5:
+		o.acercar(false)
+
+
+func preguntar_guerra(n: int, despues: Callable) -> void:
+	_confirmar_guerra(n, despues)
+
+
+## Antes de mandar tropas a perder.
+func preguntar_ataque(a: int, b: int, parte: float, f: float) -> void:
+	var s := o.s
+	var v := _abrir("ataque", 6)
+	v.add_child(Interfaz.rotulo("Esas tropas no alcanzan", Color("ff9a8a"), 16))
+	v.add_child(Interfaz.rotulo("Llevas %d contra %d en %s. Lo más probable es que las pierdas." % [f, s.defensa(b), o.c.nombres[b]], Interfaz.SUAVE, 8, true, 240))
+	var l := s.bastantes(0, b, s.defensa(b) * 1.6)
+	var t := Consejero.suma(l)
+	var bs := [Interfaz.boton("Mejor no", cerrar, false, 66)]
+	if t > s.defensa(b) * 1.05:
+		bs.append(Interfaz.boton("Atacar con %d" % t, func():
+			cerrar()
+			o.traer(b, l), true, 92))
+	bs.append(Interfaz.boton("Mandarlas igual", func():
+		cerrar()
+		o.ordenar(a, b, parte, true), false, 92))
+	_fila(v, bs)
+	if bs.size() == 3:
+		v.add_child(Interfaz.rotulo("El botón de en medio junta más tropas y hace que lleguen al mismo tiempo.", Interfaz.SUAVE, 8, true, 240))
 
 
 func _tira(p: Vector2, t: String, extra := 0.0) -> void:
@@ -193,6 +582,7 @@ func cerrar() -> void:
 		_ventana.queue_free()
 		_ventana = null
 	_cual = ""
+	_t = 0.0                                     # Lo que se abra se llena en el siguiente cuadro
 	_refrescos.clear()
 	_velo.visible = false
 	get_tree().paused = false
@@ -281,6 +671,7 @@ func _menu(cual: String) -> void:
 		"economia": abrir_economia()
 		"ciencia": abrir_ciencia()
 		"naciones": abrir_naciones()
+		"ejercito": abrir_ejercito()
 
 
 func _velocidad() -> void:
@@ -416,78 +807,92 @@ func _region_mia(v: VBoxContainer, r: int) -> void:
 	var cuartel: bool = q["edif"].has("cuartel")
 	var b3 := Interfaz.boton("Vehículos", abrir_vehiculos.bind(r), false, 69)
 	b3.disabled = not cuartel
-	var b4 := Interfaz.boton("Mover", func():
-		o.de = r
-		o.modo = "mover"
-		o.elegida = -1
-		cerrar()
-		if o.esc < 1.5:
-			o.acercar(false), false, 69)
+	var b4 := Interfaz.boton("Mover", mover_desde.bind(r), false, 69)
+	var b5 := Interfaz.boton("", func():
+		var l := s.grupos(0, r)
+		var p := s.peligros(0).filter(func(x): return x["r"] == r)
+		o.traer(r, Consejero.ayuda(s, p[0]) if not p.is_empty() else l.slice(0, 1)), false, 140)
 	_refrescos.append(func():
-		var n := s.tropas_de(r, 0).size()
-		b4.text = "Mover %d" % n if n > 0 else "Sin tropas"
-		b4.disabled = n == 0)
+		b4.text = "Mover %d" % s.fuerza_tropas(s.tropas_de(r, 0), 0) if not s.tropas_de(r, 0).is_empty() else "Sin tropas"
+		b4.disabled = s.tropas_de(r, 0).is_empty()
+		var l := s.grupos(0, r)
+		b5.disabled = l.is_empty()
+		var p := s.peligros(0).filter(func(x): return x["r"] == r)
+		if l.is_empty():
+			b5.text = "No hay más tropas cerca"
+		elif p.is_empty():
+			b5.text = "Traer %d de %s" % [l[0]["f"], o.c.nombres[l[0]["r"]]]
+		else:
+			b5.text = "Defender +%d" % Consejero.suma(Consejero.ayuda(s, p[0])))
 	_fila(v, [b3, b4], 2)
-	if not cuartel:
+	_fila(v, [b5], 2)
+	if not cuartel and s.unidades(0) == 0:
 		v.add_child(Interfaz.rotulo("Para hacer vehículos construye un taller de guerra", Interfaz.SUAVE, 8, false, 140))
 
 
 ## Qué tan fácil sería ganar: compara tus tropas de junto con su defensa.
-func _pronostico(r: int) -> Array:
-	var f := 0.0
-	for x in o.c.vecinos[r]:
-		if o.s.reg[x]["dueno"] == 0:
-			f += o.s.fuerza_tropas(o.s.tropas_de(x, 0), 0)
-	var k := f / maxf(o.s.defensa(r), 1.0)
+func _pronostico(r: int, l: Array) -> Array:
+	var f := Consejero.suma(l)
 	if f <= 0.0:
-		return ["No tienes tropas junto", Interfaz.SUAVE, f]
-	if k > 1.5:
-		return ["Tus %d ganarían fácil" % f, Color("8fe0a8"), f]
-	if k > 1.05:
-		return ["Tus %d ganarían con bajas" % f, Color("fff3b0"), f]
-	return ["Tus %d no alcanzan" % f, Color("ff9a8a"), f]
+		return ["No tienes tropas que lleguen", Interfaz.SUAVE, f]
+	return [["Tus %d no alcanzan", "Tus %d ganarían con bajas", "Tus %d ganarían fácil"][MapaNaciones.suerte(f, o.s.defensa(r))] % f, [Color("ff9a8a"), Color("fff3b0"), Color("8fe0a8")][MapaNaciones.suerte(f, o.s.defensa(r))], f]
 
 
 func _region_ajena(v: VBoxContainer, r: int) -> void:
 	var s := o.s
 	var q: Dictionary = s.reg[r]
 	var d: int = q["dueno"]
-	v.add_child(_dibujo(Vector2(140, 12), func(c: Control):
-		Interfaz.texto(c, Vector2(0, 8), "Influencia", Interfaz.SUAVE)
-		c.draw_rect(Rect2(48, 2, 92, 6), Color("1b2546"))
-		var l: Array = q["inf"].keys()
-		l.sort_custom(func(a, b): return q["inf"][a] > q["inf"][b])
-		for k in l:
-			c.draw_rect(Rect2(48, 2, roundf(92 * minf(q["inf"][k] / 100.0, 1.0)), 6), s.nac[k]["color"])))
-	var b1 := Interfaz.boton("", func():
-		if s.invertir(0, r):
-			o.hechos["invertir"] = true
-			Sonido.tocar("moneda"), true, 140)
-	_refrescos.append(func():
-		b1.text = "Invertir $%d" % s.costo_inversion(0, r) if s.puede_invertir(0, r) else ("La capital no se compra" if q["capital"] == d and d >= 0 else "Queda muy lejos de ti")
-		b1.disabled = not s.puede_invertir(0, r) or s.nac[0]["dinero"] < s.costo_inversion(0, r))
-	_fila(v, [b1])
+	if s.puede_invertir(0, r) or not q["inf"].is_empty():
+		v.add_child(_dibujo(Vector2(140, 12), func(c: Control):
+			Interfaz.texto(c, Vector2(0, 8), "Influencia", Interfaz.SUAVE)
+			c.draw_rect(Rect2(48, 2, 92, 6), Color("1b2546"))
+			var l: Array = q["inf"].keys()
+			l.sort_custom(func(a, b): return q["inf"][a] > q["inf"][b])
+			for k in l:
+				c.draw_rect(Rect2(48, 2, roundf(92 * minf(q["inf"][k] / 100.0, 1.0)), 6), s.nac[k]["color"])))
+		var b1 := Interfaz.boton("", func():
+			if s.invertir(0, r):
+				o.hechos["invertir"] = true
+				Sonido.tocar("moneda"), true, 140)
+		_refrescos.append(func():
+			b1.text = "Invertir $%d" % s.costo_inversion(0, r) if s.puede_invertir(0, r) else ("La capital no se compra" if q["capital"] == d and d >= 0 else "Queda muy lejos de ti")
+			b1.disabled = not s.puede_invertir(0, r) or s.nac[0]["dinero"] < s.costo_inversion(0, r))
+		_fila(v, [b1])
 	var l := Interfaz.rotulo("", Interfaz.SUAVE, 8, false)
 	v.add_child(l)
 	var en_guerra: bool = d < 0 or s.nac[0]["guerra"][d]
-	var b2: Button
-	if en_guerra:
-		b2 = Interfaz.boton("Atacar", func():
-			for x in o.c.vecinos[r]:
-				if s.reg[x]["dueno"] == 0 and not s.tropas_de(x, 0).is_empty():
-					o.ordenar(x, r), false, 69)
-	else:
-		b2 = Interfaz.boton("Hablar", abrir_nacion.bind(d), false, 69)
+	if not en_guerra:
+		l.text = "No hay guerra con ellos"
+		_fila(v, [Interfaz.boton("Hablar", abrir_nacion.bind(d), false, 69), Interfaz.boton("Guerra", _confirmar_guerra.bind(d), false, 69)], 2)
+		return
+	# Primero lo que esté a un paso; si no alcanza, se ofrece juntar lo que haga falta
+	var b2 := Interfaz.boton("Atacar", func():
+		var g := s.grupos(0, r).filter(func(h): return h["k"] == 1)
+		o.traer(r, g if not g.is_empty() else s.grupos(0, r).slice(0, 1)), true, 69)
+	var b3 := Interfaz.boton("", func(): o.traer(r, s.bastantes(0, r, s.defensa(r) * 1.6)), false, 69)
 	_refrescos.append(func():
-		var p := _pronostico(r)
+		var todas := s.grupos(0, r)
+		var g := todas.filter(func(h): return h["k"] == 1)
+		if g.is_empty():
+			g = todas.slice(0, 1)
+		var p := _pronostico(r, g)
 		l.text = p[0]
 		l.add_theme_color_override("font_color", p[1])
-		if en_guerra:
-			b2.disabled = p[2] <= 0.0)
-	var fila := [b2]
-	if d >= 0 and en_guerra:
+		b2.text = "Atacar %d" % p[2] if p[2] > 0.0 else "Atacar"
+		b2.disabled = p[2] <= 0.0
+		var t := Consejero.suma(s.bastantes(0, r, s.defensa(r) * 1.6))
+		b3.text = "Con más: %d" % t if t > p[2] + 1.0 else "Son todas"
+		b3.disabled = t <= p[2] + 1.0)
+	_fila(v, [b2, b3], 2)
+	var fila := []
+	if not s.tropas_de(r, 0).is_empty():
+		fila.append(Interfaz.boton("Retirar", func():
+			s.retirar(0, r)
+			abrir_region(r), false, 69))
+	if d >= 0:
 		fila.append(Interfaz.boton("Hablar", abrir_nacion.bind(d), false, 69))
-	_fila(v, fila, 2)
+	if not fila.is_empty():
+		_fila(v, fila, 2)
 
 
 func _precio(k: Dictionary) -> String:
@@ -501,7 +906,7 @@ func _precio(k: Dictionary) -> String:
 	return t
 
 
-func abrir_construir(r: int) -> void:
+func abrir_construir(r: int, primero := "granja") -> void:
 	var s := o.s
 	var v := _lado("construir", 2)
 	_titulo(v, "Construir en " + o.c.nombres[r], Interfaz.ACENTO, abrir_region.bind(r))
@@ -544,7 +949,7 @@ func abrir_construir(r: int) -> void:
 		for h in pie.get_children():
 			if h is Button and not h.is_queued_for_deletion():
 				h.disabled = not s.puede_construir(0, r, h.get_meta("tipo")))
-	elegir.call("granja")
+	elegir.call(primero)
 
 
 func _miniatura(t: String) -> Control:
@@ -562,7 +967,7 @@ func _miniatura(t: String) -> Control:
 	return c
 
 
-func abrir_vehiculos(r: int) -> void:
+func abrir_vehiculos(r: int, primero := "rodador") -> void:
 	var s := o.s
 	var v := _lado("vehiculos", 2)
 	var tit := _titulo(v, "", Interfaz.ACENTO, abrir_region.bind(r))
@@ -596,7 +1001,7 @@ func abrir_vehiculos(r: int) -> void:
 		for h in pie.get_children():
 			if h is Button and not h.is_queued_for_deletion():
 				h.disabled = not s.puede_fabricar(0, r, h.get_meta("tipo")))
-	elegir.call("rodador")
+	elegir.call(primero)
 
 
 # ==================== Economía ====================
@@ -907,15 +1312,17 @@ func abrir_nacion(n: int) -> void:
 		_fila(v, contra, 3)
 
 
-func _confirmar_guerra(n: int) -> void:
+func _confirmar_guerra(n: int, despues := Callable()) -> void:
 	var v := _abrir("guerra", 6)
 	var x: Dictionary = o.s.nac[n]
 	v.add_child(Interfaz.rotulo("¿Guerra contra %s?" % x["corto"], Color("ff9a8a"), 16))
 	v.add_child(Interfaz.rotulo("Rompes el tratado y a los demás no les va a gustar." if o.s.nac[0]["trato"][n] else "Podrás entrar a sus regiones, y ellos a las tuyas.", Interfaz.SUAVE, 8, true, 220))
-	_fila(v, [Interfaz.boton("Mejor no", abrir_nacion.bind(n), false, 80), Interfaz.boton("Declarar guerra", func():
+	_fila(v, [Interfaz.boton("Mejor no", cerrar if despues.is_valid() else abrir_nacion.bind(n), false, 80), Interfaz.boton("Declarar guerra", func():
 		o.s.declarar(0, n)
 		Sonido.tocar("tambor_guerra")
-		cerrar(), true, 100)])
+		cerrar()
+		if despues.is_valid():
+			despues.call(), true, 100)])
 
 
 # ==================== Sucesos, pausa y finales ====================
@@ -942,16 +1349,17 @@ func abrir_pausa() -> void:
 	v.add_child(Interfaz.rotulo("Año %d · %d regiones · %d inventos" % [o.s.ano(), o.s.regiones_de(0).size(), o.s.nac[0]["inventos"].size()], Interfaz.SUAVE))
 	_fila(v, [Interfaz.boton("Ver linaje", _ver_linaje, false, 70), Interfaz.boton("Seguir", cerrar, true, 70), Interfaz.boton("Salir", _al_menu, false, 70)], 6)
 	_fila(v, [_interruptor("Sonido", "sonido"), _interruptor("Música", "musica"), _interruptor("Vibrar", "vibrar")], 6)
+	_fila(v, [Interfaz.boton("Practicar con tropas", o.ir_a_practica, false, 109), _interruptor("Consejos", "consejos", 103)], 6)
 
 
-func _interruptor(t: String, k: String) -> Button:
+func _interruptor(t: String, k: String, ancho := 70) -> Button:
 	var b: Button
 	b = Interfaz.boton("", func():
-		Especie.ajustes[k] = not Especie.ajustes[k]
+		Especie.ajustes[k] = not Especie.ajustes.get(k, true)
 		Especie.guardar_ajustes()
 		Sonido.aplicar()
-		b.text = t + (": sí" if Especie.ajustes[k] else ": no"), false, 70)
-	b.text = t + (": sí" if Especie.ajustes[k] else ": no")
+		b.text = t + (": sí" if Especie.ajustes[k] else ": no"), false, ancho)
+	b.text = t + (": sí" if Especie.ajustes.get(k, true) else ": no")
 	return b
 
 

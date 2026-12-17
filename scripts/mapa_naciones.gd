@@ -15,8 +15,13 @@ var s: Naciones
 var panel: HudNaciones
 var esc := LEJOS                      ## 3: se ve todo el continente; 1: de cerca
 var elegida := -1                     ## Región seleccionada
-var modo := ""                        ## "" o "mover"
+var modo := ""                        ## "", "mover" (se toca el destino), "arrastrar" o "juntar"
 var de := -1                          ## De dónde salen las tropas al mover
+var mitad := false                    ## Mover solo la mitad
+var sobre := -1                       ## Región bajo el dedo mientras se arrastra
+var dedo := Vector2.ZERO
+var practica: Practica = null         ## La práctica guiada, si está en curso
+static var practicar := false         ## Se pone antes de abrir la escena para entrar a la práctica
 var ritmo := 1                        ## 0 es pausa
 var mision := 0
 var completa := false
@@ -31,6 +36,7 @@ var _cam_f := Vector2.ZERO            ## Centro de la cámara, en el mundo
 var _cam_va := Vector2.INF
 var _arrastre := false
 var _apretado := false
+var _tomada := -1                     ## Región cuyas tropas quedaron bajo el dedo al apretar
 var _desde := Vector2.ZERO
 var _cambio := 0.0                    ## Parpadeo al acercar o alejar
 var _rutas: Array = []                ## Caminos por donde van camiones: {l, largo, color, n}
@@ -46,7 +52,10 @@ func _ready() -> void:
 	if Especie.etapa != "ciudad":
 		Especie.fundar_ciudad()
 	Cuerpo.preparar()
-	c = Continente.new(Especie.semilla)
+	if practicar:
+		practicar = false
+		practica = Practica.new(self)
+	c = Continente.new(Especie.semilla if practica == null else Practica.SEMILLA)
 	c.pintar()
 	_adorno = {1.0: c.adornos(1), LEJOS: c.adornos(3)}
 	for n in ResourceLoader.list_directory("res://arte/naciones"):
@@ -54,13 +63,15 @@ func _ready() -> void:
 			_tex[n.trim_suffix(".png")] = load("res://arte/naciones/" + n)
 	s = Naciones.new(c)
 	var g := CuerpoArriba.simple(Especie.genes)
-	if Especie.nacion.is_empty():
+	if practica:
+		practica.preparar(g)
+	elif Especie.nacion.is_empty():
 		s.fundar("Nación " + Especie.nombre(), Color("7df3e1"), g, Especie.trato_clanes())
 		s.heredar(Especie.trato_clanes(), Especie.tribu.get("tradiciones", {}))
 	else:
 		_desempacar(Especie.nacion)
 	_respaldo = int(s.mes / 12.0)
-	Especie.empacar = empacar
+	Especie.empacar = empacar if practica == null else Callable()
 	var capa := CanvasLayer.new()
 	capa.layer = -10
 	add_child(capa)
@@ -85,6 +96,8 @@ func _ready() -> void:
 	_escuchar()
 	_hacer_rutas()
 	Sonido.musica("nacion")
+	if practica:
+		practica.empezar()
 
 
 func _escuchar() -> void:
@@ -149,11 +162,16 @@ func _process(delta: float) -> void:
 	vista = get_viewport_rect().size
 	tiempo += delta
 	if not get_tree().paused and not congelado:
-		for k in ritmo:
+		# Mientras se escoge a dónde van las tropas, el tiempo espera
+		var veces := 0 if modo != "" else (ritmo if practica == null else practica.ritmo())
+		for k in veces:
 			s.avanzar(delta / D.SEG_MES)
-		_vida(delta * maxf(ritmo, 0.0))
-		_guia()
-		if int(s.mes / 12.0) > _respaldo and not s.terminado:
+		_vida(delta * veces)
+		if practica:
+			practica.revisar()
+		else:
+			_guia()
+		if practica == null and int(s.mes / 12.0) > _respaldo and not s.terminado:
 			_respaldo = int(s.mes / 12.0)
 			Especie.respaldar_nacion()
 			Especie.guardar()
@@ -231,9 +249,11 @@ func _evento(e: Dictionary) -> void:
 				Sonido.tocar("invento")
 				panel.al_inventar(e["i"])
 		"batalla":
+			Sonido.tocar("disparo" if s.reg[r]["dueno"] != 0 else "alarma")
+		"vienen":                             # Aviso con tiempo: todavía van en camino
 			Sonido.tocar("alarma")
-			if s.reg[r]["dueno"] == 0:
-				panel.noticia("¡Atacan %s!" % c.nombres[r], r, true)
+			Especie.vibrar(120)
+			ritmo = mini(ritmo, 1)
 
 
 # --- La guía del principio ---
@@ -264,9 +284,14 @@ func _camara(delta: float) -> void:
 		_cam_f = _cam_f.lerp(_cam_va, 1.0 - exp(-delta * 6.0))
 		if _cam_f.distance_to(_cam_va) < 2.0:
 			_cam_va = Vector2.INF
+	if modo == "arrastrar":                    # Con el dedo en la orilla, el mapa avanza
+		var e := Vector2(signf(dedo.x - vista.x * 0.5), signf(dedo.y - vista.y * 0.5))
+		var cerca := Vector2(minf(dedo.x, vista.x - dedo.x), minf(dedo.y, vista.y - dedo.y))
+		_cam_f += Vector2(e.x * float(cerca.x < 16.0), e.y * float(cerca.y < 14.0)) * delta * 70.0 * esc
+		sobre = _destino(dedo)
 	var mundo := Vector2(Continente.ANCHO, Continente.ALTO)
 	var media := vista * 0.5 * esc
-	var holgura := Vector2(16, 30) * esc
+	var holgura := Vector2(70, 36) * esc
 	var lo := media - holgura
 	var hi := mundo - media + holgura
 	_cam_f = Vector2(mundo.x * 0.5 if lo.x > hi.x else clampf(_cam_f.x, lo.x, hi.x), mundo.y * 0.5 if lo.y > hi.y else clampf(_cam_f.y, lo.y, hi.y))
@@ -276,16 +301,21 @@ func _camara(delta: float) -> void:
 	_mat.set_shader_parameter("tam", vista)
 	_mat.set_shader_parameter("tiempo", tiempo)
 	_mat.set_shader_parameter("esc", esc)
-	_mat.set_shader_parameter("eligiendo", 1.0 if modo == "mover" else 0.0)
+	_mat.set_shader_parameter("eligiendo", 1.0 if modo != "" else 0.0)
 	var col := PackedVector4Array()
 	var est := PackedVector4Array()
-	var llega := s.alcanzables(0, de) if modo == "mover" else {}
+	var llega := {}
+	if modo == "juntar":
+		for r in s.regiones_de(0):
+			llega[r] = true
+	elif modo != "":
+		llega = s.alcanzables(0, de)
 	for r in 36:
 		if r < s.reg.size():
 			var q: Dictionary = s.reg[r]
 			var k: Color = s.nac[q["dueno"]]["color"] if q["dueno"] >= 0 else Color(0, 0, 0, 0)
 			col.append(Vector4(k.r, k.g, k.b, k.a))
-			est.append(Vector4(1.0 if r == elegida else 0.0, 1.0 if s.hay_pelea(r) else 0.0, 1.0 if llega.has(r) else 0.0, 1.0 if q["quemada"] > 0.0 else 0.0))
+			est.append(Vector4(1.0 if r == elegida or (r == sobre and modo == "arrastrar") else 0.0, 1.0 if s.hay_pelea(r) else 0.0, 1.0 if llega.has(r) else 0.0, 1.0 if q["quemada"] > 0.0 else 0.0))
 		else:
 			col.append(Vector4.ZERO)
 			est.append(Vector4.ZERO)
@@ -305,6 +335,27 @@ func centrar(p: Vector2) -> void:
 	_cam_va = p
 
 
+## Lleva la cámara a una región y la abre.
+func ver(r: int) -> void:
+	centrar(c.lugares[r])
+	elegida = r
+	toque.emit(r)
+
+
+func ir_a_practica() -> void:
+	hechos["practica"] = true
+	if practica == null:
+		Especie.guardar()
+	practicar = true
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+
+func salir_de_practica() -> void:
+	get_tree().paused = false
+	get_tree().reload_current_scene()
+
+
 func acercar(si: bool, p := Vector2.INF) -> void:
 	esc = 1.0 if si else LEJOS
 	_cambio = 1.0
@@ -316,21 +367,11 @@ func acercar(si: bool, p := Vector2.INF) -> void:
 func _unhandled_input(ev: InputEvent) -> void:
 	if congelado or get_tree().paused:
 		return
-	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
-		if ev.pressed:
-			_apretado = true
-			_arrastre = false
-			_desde = ev.position
-		elif _apretado:
-			_apretado = false
-			if not _arrastre:
-				_tocar(ev.position * esc + cam)
-	elif ev is InputEventMouseMotion and _apretado:
-		if not _arrastre and ev.position.distance_to(_desde) > 5.0:
-			_arrastre = true
-		if _arrastre:
-			_cam_va = Vector2.INF
-			_cam_f -= ev.relative * esc
+	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed:
+		_apretado = true
+		_arrastre = false
+		_desde = ev.position
+		_tomada = _tropas_en(ev.position) if modo == "" else -1
 	elif ev is InputEventMagnifyGesture:
 		if ev.factor > 1.04 and esc > 1.5:
 			acercar(true, ev.position * esc + cam)
@@ -338,41 +379,159 @@ func _unhandled_input(ev: InputEvent) -> void:
 			acercar(false)
 
 
-func _tocar(p: Vector2) -> void:
-	# La ciudad más cercana al dedo cuenta más que la frontera exacta
+## El resto del gesto se atiende antes que los botones, para no perderlo si el dedo pasa sobre uno.
+func _input(ev: InputEvent) -> void:
+	if not _apretado:
+		return
+	if congelado or get_tree().paused:
+		soltar()
+		return
+	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed:
+		_apretado = false
+		if modo == "arrastrar":
+			var r := _destino(ev.position)
+			modo = ""
+			sobre = -1
+			if r >= 0 and r != de:
+				ordenar(de, r)
+		elif not _arrastre:
+			_tocar(ev.position * esc + cam)
+		get_viewport().set_input_as_handled()
+	elif ev is InputEventMouseMotion:
+		if not _arrastre and ev.position.distance_to(_desde) > 5.0:
+			_arrastre = true
+			if _tomada >= 0:
+				panel.cerrar()
+				modo = "arrastrar"
+				de = _tomada
+				mitad = false
+				Sonido.tocar("toque")
+		if modo == "arrastrar":
+			dedo = ev.position
+			sobre = _destino(dedo)
+		elif _arrastre:
+			_cam_va = Vector2.INF
+			_cam_f -= ev.relative * esc
+		get_viewport().set_input_as_handled()
+
+
+## La banderita puede quedar sobre la región vecina: cerca de donde empezó el dedo cuenta como no moverse.
+func _destino(p: Vector2) -> int:
+	return de if p.distance_to(_desde) < 13.0 else region_en(p * esc + cam)
+
+
+func soltar() -> void:
+	_apretado = false
+	sobre = -1
+	if modo == "arrastrar":
+		modo = ""
+
+
+## Dónde va la banderita de las tropas de una región, en la pantalla.
+func puesto_bandera(r: int) -> Vector2:
+	if esc > 1.5:
+		return a_pantalla(c.lugares[r]).round() + Vector2(6 + [0, 3, 4, 5, 6, 7][s.reg[r]["nivel"]] * 0.5, 3)
+	return c.lugares[r] - cam + Vector2(54, 12)
+
+
+## La región cuyas tropas (tuyas) están bajo el dedo, o -1.
+func _tropas_en(p: Vector2) -> int:
+	var mejor := -1
+	var d := 13.0 if esc > 1.5 else 34.0
+	for r in s.reg.size():
+		if s.reg[r]["dueno"] == 0 and not s.tropas_de(r, 0).is_empty():
+			var q := puesto_bandera(r) + (Vector2(5, 0) if esc > 1.5 else Vector2(0, 14))
+			if p.distance_to(q) < d:
+				d = p.distance_to(q)
+				mejor = r
+	return mejor
+
+
+## La región que se quiso tocar: la ciudad más cercana al dedo cuenta más que la frontera exacta.
+func region_en(p: Vector2) -> int:
 	var r := c.region_en(p)
 	var d := 20.0 * (1.4 if esc > 1.5 else 1.0)
 	for k in c.lugares.size():
 		if p.distance_to(c.lugares[k]) < d:
 			d = p.distance_to(c.lugares[k])
 			r = k
-	if r == Continente.MAR:
-		r = -1
+	return -1 if r == Continente.MAR else r
+
+
+func _tocar(p: Vector2) -> void:
+	var r := region_en(p)
 	Sonido.tocar("toque")
 	if modo == "mover":
 		modo = ""
 		if r >= 0 and r != de:
-			ordenar(de, r)
+			ordenar(de, r, 0.5 if mitad else 1.0)
+		return
+	if modo == "juntar":
+		modo = ""
+		if r >= 0 and s.reg[r]["dueno"] == 0:
+			traer(r, s.grupos(0, r))
 		return
 	elegida = r
 	toque.emit(r)
 
 
-## Manda las tropas tuyas de una región a otra y avisa qué pasó.
 ## Para las pruebas: como si tocaras esa región.
 func _en_toque_prueba(r: int) -> void:
 	elegida = r
 	toque.emit(r)
 
 
-func ordenar(a: int, b: int) -> void:
-	if s.mover(0, a, b):
+## 0: no alcanza, 1: con bajas, 2: fácil.
+static func suerte(f: float, defensa: float) -> int:
+	var k := f / maxf(defensa, 1.0)
+	return 2 if k > 1.5 else (1 if k > 1.05 else 0)
+
+
+static func meses(t: float) -> String:
+	var n := ceili(t)
+	return "menos de un mes" if t < 0.5 else ("1 mes" if n <= 1 else "%d meses" % n)
+
+
+## Manda las tropas tuyas de una región a otra y avisa qué pasó. `seguro` es para no volver a preguntar.
+func ordenar(a: int, b: int, parte := 1.0, seguro := false) -> void:
+	var d: int = s.reg[b]["dueno"]
+	if d > 0 and not s.nac[0]["guerra"][d]:
+		if s.nac[0]["tregua"][d] > s.mes:
+			panel.avisar("Hay tregua con %s por %s" % [s.nac[d]["corto"], meses(s.nac[0]["tregua"][d] - s.mes)], 3.5)
+		elif s.c.vecinos[b].any(func(v): return s.reg[v]["dueno"] == 0):
+			panel.preguntar_guerra(d, ordenar.bind(a, b, parte, true))
+		else:
+			panel.avisar("Esa región es de %s y no hay guerra con ellos" % s.nac[d]["corto"], 3.0)
+		return
+	var l := s.tropas_de(a, 0)
+	l = l.slice(0, maxi(ceili(l.size() * parte), 1)) if not l.is_empty() else l
+	var f := s.fuerza_tropas(l, 0)
+	if d != 0 and not seguro and not l.is_empty() and suerte(f, s.defensa(b)) == 0 and s.ruta(0, a, b).size() > 1:
+		panel.preguntar_ataque(a, b, parte, f)
+		return
+	if s.mover(0, a, b, parte):
+		hechos["mover"] = true
 		Sonido.tocar("motor")
-		panel.avisar(("Van a atacar " if s.reg[b]["dueno"] != 0 else "Van a ") + c.nombres[b], 2.5)
-	elif s.reg[b]["dueno"] > 0 and not s.nac[0]["guerra"][s.reg[b]["dueno"]]:
-		panel.avisar("Para entrar ahí tendrías que declararles la guerra", 3.0)
+		panel.avisar("%s %s · llegan en %s" % ["Van a atacar" if d != 0 else "Van a", c.nombres[b], meses(s.falta(s.marchas[-1]))], 3.0)
 	else:
 		panel.avisar("No hay camino por tus tierras hasta ahí", 3.0)
+
+
+## Manda varios grupos a una región tuya o enemiga. Al atacar, llegan juntos.
+func traer(r: int, l: Array) -> void:
+	var ataca: bool = s.reg[r]["dueno"] != 0
+	if s.mandar(0, l, r, ataca) > 0:
+		var t := 0.0
+		for g in l:
+			t = maxf(t, g["t"])
+		hechos["mover"] = true
+		if panel._cual == "region":                # Para que se vea el camino
+			panel.cerrar()
+			elegida = -1
+		Sonido.tocar("motor")
+		panel.avisar("%s %s · llegan en %s" % ["Van a atacar" if ataca else "Van a", c.nombres[r], meses(t)], 3.0)
+	else:
+		panel.avisar("No hay tropas que puedan llegar ahí", 3.0)
 
 
 # ==================== Rutas de camiones ====================
@@ -455,6 +614,7 @@ func _dibujar() -> void:
 		_dibujar_lejos()
 	else:
 		_dibujar_cerca()
+	_dibujar_orden()
 	if _cambio > 0.0:
 		_capa.draw_rect(Rect2(Vector2.ZERO, vista), Color(Interfaz.NOCHE, _cambio * 0.8))
 
@@ -484,21 +644,114 @@ func _dibujar_lejos() -> void:
 		ci.draw_rect(Rect2((p - Vector2(z, z) * 0.5).round(), Vector2(z, 1)), Color("fffdf0"))
 		if q["capital"] == q["dueno"] and q["dueno"] >= 0:
 			_corona(p + Vector2(0, -z * 0.5 - 6))
-		var mias := {}
-		for u in q["tropas"]:
-			mias[u["n"]] = mias.get(u["n"], 0) + 1
 		var k := 0
-		for n in mias:
-			_banderita(p + Vector2(6 + z * 0.5, 3 + k * 8), n, mias[n])
+		for n in _bandos(r):
+			_banderita(puesto_bandera(r) + Vector2(0, k * 9), n, s.fuerza_tropas(s.tropas_de(r, n), n))
 			k += 1
 		if s.hay_pelea(r) and int(tiempo * 4.0) % 2 == 0:
 			Cuerpo.disco(ci, p, 3.0, Color("ff5a4a"))
-		if q["inf"].get(0, 0.0) > 4.0:
+		if q.get("toma", 0.0) > 0.0:
+			_aro(p + Vector2(0, z * 0.5 + 4), q["toma"] / s.asedio(r), 14, Color("ff5a4a"))
+		elif q["inf"].get(0, 0.0) > 4.0:
 			_aro(p + Vector2(0, z * 0.5 + 4), q["inf"][0] / 100.0, 12)
 	for m in s.marchas:
+		_camino_marcha(m)
+	for m in s.marchas:
 		var p := _pos_marcha(m)
-		_banderita(a_pantalla(p[0]), m["n"], m["tropas"].size(), true)
+		_banderita(a_pantalla(p[0]), m["n"], s.fuerza_tropas(m["tropas"], m["n"]), true)
 	_chispas_lejos()
+
+
+## De quién son las tropas que hay en una región; primero las del dueño.
+func _bandos(r: int) -> Array:
+	var l := {}
+	if not s.tropas_de(r, s.reg[r]["dueno"]).is_empty():
+		l[s.reg[r]["dueno"]] = true
+	for u in s.reg[r]["tropas"]:
+		l[u["n"]] = true
+	return l.keys()
+
+
+## Puntitos hasta el destino: las tuyas en tu color y las que vienen por ti en rojo.
+func _camino_marcha(m: Dictionary) -> void:
+	var a: int = m["ruta"][-1]
+	var contra: bool = m["n"] != 0 and s.reg[a]["dueno"] == 0
+	if m["n"] != 0 and not contra:
+		return
+	var col := Color("ff5a4a") if contra else Color("eafff8")
+	_linea_ruta(m["ruta"].slice(m["i"]), col, m["t"])
+	if contra and int(tiempo * 3.0) % 2 == 0:
+		var p := a_pantalla(c.lugares[a]).round()
+		for u in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+			_capa.draw_rect(Rect2(p + u * 9.0 - Vector2(2 if u.x > 0 else 0, 0), Vector2(3, 1)), col)
+			_capa.draw_rect(Rect2(p + u * 9.0 - Vector2(0, 2 if u.y > 0 else 0), Vector2(1, 3)), col)
+
+
+## Dibuja una ruta con puntos que avanzan. `desde` (0 a 1) salta lo ya recorrido del primer tramo.
+func _linea_ruta(ruta: Array, col: Color, desde := 0.0) -> void:
+	var l := PackedVector2Array()
+	for k in ruta.size() - 1:
+		var t := c.camino(ruta[k], ruta[k + 1])
+		l.append_array(t if k == 0 else t.slice(1))
+	var tramo := 0.0
+	var t0 := c.camino(ruta[0], ruta[1])
+	for k in t0.size() - 1:
+		tramo += t0[k].distance_to(t0[k + 1])
+	var largo := 0.0
+	for k in l.size() - 1:
+		largo += l[k].distance_to(l[k + 1])
+	var paso := 5.0 * esc
+	var d := tramo * desde + fposmod(tiempo * 14.0 * esc * 0.5, paso)
+	while d < largo:
+		var p := a_pantalla(en_linea(l, d)[0]).round()
+		_capa.draw_rect(Rect2(p - Vector2(1, 1), Vector2(4, 4)), Interfaz.NOCHE)
+		_capa.draw_rect(Rect2(p, Vector2(2, 2)), col)
+		d += paso
+	var fin := a_pantalla(l[-1]).round()
+	var u := (l[-1] - l[-2]).normalized()
+	var lado := u.orthogonal()
+	Cuerpo.tri(_capa, fin + u * 5.0, fin - u * 4.0 + lado * 5.0, fin - u * 4.0 - lado * 5.0, Interfaz.NOCHE)
+	Cuerpo.tri(_capa, fin + u * 3.0, fin - u * 3.0 + lado * 3.0, fin - u * 3.0 - lado * 3.0, col)
+
+
+## Mientras se arrastra: la flecha hasta donde está el dedo y lo que pasaría al soltar.
+func _dibujar_orden() -> void:
+	if modo != "arrastrar":
+		return
+	var l := s.tropas_de(de, 0)
+	var f := s.fuerza_tropas(l, 0)
+	var t1 := ""
+	var t2 := "Suelta en una región"
+	var col := Interfaz.TINTA
+	if sobre == de:
+		t2 = "Suelta aquí para dejarlas"
+	elif sobre >= 0:
+		var d: int = s.reg[sobre]["dueno"]
+		var q := s.ruta(0, de, sobre)
+		t1 = c.nombres[sobre]
+		if d > 0 and not s.nac[0]["guerra"][d]:
+			t2 = "Es de %s: no hay guerra" % s.nac[d]["corto"]
+			col = Color("ffb27a")
+		elif q.size() < 2:
+			t2 = "No hay camino"
+			col = Color("ffb27a")
+		elif d == 0:
+			t2 = "Llegan en " + meses(s.tarda(0, q, l))
+			col = Interfaz.ACENTO
+		else:
+			var z := suerte(f, s.defensa(sobre))
+			t2 = "%d contra %d: %s" % [f, s.defensa(sobre), ["no alcanza", "ganas con bajas", "ganas fácil"][z]]
+			col = [Color("ff8a7a"), Color("fff3b0"), Color("8fe0a8")][z]
+		if q.size() > 1:
+			_linea_ruta(q, col)
+	_banderita(dedo + Vector2(-6, -8), 0, f, true)
+	var w := maxf(Interfaz.fuente.get_string_size(t1, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x, Interfaz.fuente.get_string_size(t2, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x) + 8
+	var p := Vector2(clampf(dedo.x - w * 0.5, 3, vista.x - w - 3), dedo.y - 42.0 if dedo.y > 60.0 else dedo.y + 16.0).round()
+	_capa.draw_rect(Rect2(p, Vector2(w, 21 if t1 != "" else 12)), Color(Interfaz.NOCHE, 0.88))
+	_capa.draw_rect(Rect2(p, Vector2(2, 21 if t1 != "" else 12)), col)
+	if t1 != "":
+		Interfaz.texto(_capa, p + Vector2(5, 8), t1)
+	Interfaz.texto(_capa, p + Vector2(5, 18 if t1 != "" else 9), t2, col)
 
 
 func _chispas_lejos() -> void:
@@ -514,21 +767,24 @@ func _corona(p: Vector2) -> void:
 	_capa.draw_rect(Rect2(p + Vector2(-3, 1), Vector2(6, 2)), Color("ffd166"))
 
 
+## El número es la fuerza, la misma que se compara con la defensa. Las tuyas llevan borde claro: se pueden arrastrar.
 func _banderita(p: Vector2, n: int, cuantos: int, anda := false) -> void:
 	p = p.round()
 	var col: Color = s.nac[n]["color"]
 	var t := str(cuantos)
 	var w := 5 + t.length() * 4
-	_capa.draw_rect(Rect2(p + Vector2(-1, -4), Vector2(w + 2, 9)), Color("fffdf0") if anda and int(tiempo * 5.0) % 2 == 0 else Interfaz.NOCHE)
+	if n == 0:
+		_capa.draw_rect(Rect2(p + Vector2(-2, -5), Vector2(w + 4, 11)), Interfaz.NOCHE)
+	_capa.draw_rect(Rect2(p + Vector2(-1, -4), Vector2(w + 2, 9)), Color("fffdf0") if n == 0 or (anda and int(tiempo * 5.0) % 2 == 0) else Interfaz.NOCHE)
 	_capa.draw_rect(Rect2(p + Vector2(0, -3), Vector2(w, 7)), col.darkened(0.15))
 	_capa.draw_string(Interfaz.fuente, p + Vector2(3, 3), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Interfaz.NOCHE)
 
 
-func _aro(p: Vector2, v: float, w: int) -> void:
+func _aro(p: Vector2, v: float, w: int, col := Color("ffd166")) -> void:
 	p = (p - Vector2(w * 0.5, 0)).round()
 	_capa.draw_rect(Rect2(p - Vector2.ONE, Vector2(w + 2, 4)), Interfaz.NOCHE)
 	_capa.draw_rect(Rect2(p, Vector2(w, 2)), Color("35527a"))
-	_capa.draw_rect(Rect2(p, Vector2(roundf(w * clampf(v, 0.0, 1.0)), 2)), Color("ffd166"))
+	_capa.draw_rect(Rect2(p, Vector2(roundf(w * clampf(v, 0.0, 1.0)), 2)), col)
 
 
 func _pos_marcha(m: Dictionary) -> Array:
@@ -553,7 +809,7 @@ func _puesto(r: int, l: Array, u: Dictionary) -> Vector2:
 	var ataca: bool = u["n"] != s.reg[r]["dueno"]
 	var k := 0
 	for x in l:
-		if x == u:
+		if is_same(x, u):
 			break
 		if (x["n"] != s.reg[r]["dueno"]) == ataca:
 			k += 1
@@ -576,6 +832,10 @@ func _dibujar_cerca() -> void:
 	for r in orden:
 		if en_vista(c.lugares[r], 78.0):
 			_dibujar_region(r)
+	ci.draw_set_transform(Vector2.ZERO)
+	for m in s.marchas:
+		_camino_marcha(m)
+	ci.draw_set_transform(-cam)
 	for m in s.marchas:
 		var l := c.camino(m["ruta"][m["i"]], m["ruta"][m["i"] + 1])
 		var largo := 0.0
@@ -586,8 +846,8 @@ func _dibujar_cerca() -> void:
 			if largo * m["t"] - k * 13.0 >= 0.0 and en_vista(x[0]):
 				_vehiculo(x[0] + Vector2(0, 5), m["tropas"][k], not x[1])
 		var f := en_linea(l, largo * m["t"])
-		if en_vista(f[0]) and m["tropas"].size() > 1:
-			_banderita(f[0] + Vector2(-4, -16), m["n"], m["tropas"].size())
+		if en_vista(f[0]):
+			_banderita(f[0] + Vector2(-4, -18), m["n"], s.fuerza_tropas(m["tropas"], m["n"]))
 	for b in _balas:
 		var t: float = b[2] / b[3]
 		var p: Vector2 = b[0].lerp(b[1], t) + Vector2(0, -sin(t * PI) * 10.0)
@@ -640,15 +900,16 @@ func _dibujar_region(r: int) -> void:
 		if cuantos[u["n"]] <= 9:
 			_vehiculo(_puesto(r, q["tropas"], u), u, u["n"] == q["dueno"])
 	for n in cuantos:
-		if cuantos[n] > 3:
-			_banderita(p + (Vector2(54, 12) if n == q["dueno"] else Vector2(-70, -4)), n, cuantos[n])
+		_banderita(p + (Vector2(54, 12) if n == q["dueno"] else Vector2(-70, -4)), n, s.fuerza_tropas(s.tropas_de(r, n), n))
 	# Nombre, corona e influencia
 	var y := p.y + (38.0 if muro else 28.0) if not q["edif"].has("mercado") else p.y + 50.0
 	y = p.y + 24.0 if not muro and not q["edif"].has("mercado") else y
 	Interfaz.texto(ci, Vector2(p.x, y), c.nombres[r], col.lightened(0.35) if q["dueno"] >= 0 else Color("e8e0d0"), HORIZONTAL_ALIGNMENT_CENTER)
 	if q["capital"] == q["dueno"] and q["dueno"] >= 0:
 		_corona(p + Vector2(0, 8 - [0, 22, 28, 36, 46, 58][q["nivel"]]))
-	if q["inf"].get(0, 0.0) > 1.0:
+	if q.get("toma", 0.0) > 0.0:
+		_aro(Vector2(p.x, y + 3), q["toma"] / s.asedio(r), 30, Color("ff5a4a"))
+	elif q["inf"].get(0, 0.0) > 1.0:
 		_aro(Vector2(p.x, y + 3), q["inf"][0] / 100.0, 24)
 
 
