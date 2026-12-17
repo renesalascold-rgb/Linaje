@@ -102,6 +102,15 @@ const ICONOS := {
 	"luna": ["..www...", ".www....", "www.....", "www.....", "www...w.", ".wwwww..", "..www...", "........"],
 	"sol": ["...y....", ".y...y..", "...yy...", "y.yyyy.y", "..yyyy..", "...yy...", ".y...y..", "...y...."],
 	"libro": [".vv.vv..", "vwwvwwv.", "vwwvwwv.", "vwwvwwv.", "vwwvwwv.", "vvvvvvv.", "........", "........"],
+	"dinero": ["..yyyy..", ".yywwyy.", "yywyyyyy", "yyywwyyy", "yyyyywyy", "yyywwyyy", ".yyyyyy.", "..yyyy.."],
+	"hierro": ["........", "...aaaa.", "..aaaab.", "..bbbbb.", ".aaa.aaa", "aaabaaab", "bbbbbbbb", "........"],
+	"cristal": ["...w....", "..twt...", "..twt.w.", ".tttttwt", ".twtttwt", ".twttttt", "..ttt.t.", "........"],
+	"bienes": ["..mmmm..", ".mmmmmm.", "mmyymmmm", "nnnnnnnn", "mmmmmmmn", "mmyyymmn", "mmmmmmmn", "nnnnnnnn"],
+	"ciencia": ["..www...", "..w.w...", "..w.w...", ".w...w..", ".vvvvv..", "vvwvvvv.", "vvvvwvv.", ".vvvvv.."],
+	"mundo": ["..tggt..", ".ttgggt.", "tgttggtt", "tggtttgt", "ttgtttgg", "tttgttgt", ".ttggtt.", "..tttt.."],
+	"lupa": ["..www...", ".w...w..", "w.tt..w.", "w.t...w.", "w.....w.", ".w...wm.", "..www.mm", ".......m"],
+	"escudo": ["aaaaaaa.", "awaaaba.", "awaaaba.", "awaaaba.", ".aaaba..", ".aaaba..", "..aba...", "...a...."],
+	"trato": ["........", ".yy..pp.", "yyyypppp", ".yyyppp.", "..ywwp..", "..wwww..", "...ww...", "........"],
 	"corazon": [".pp.pp..", "ppppppp.", "ppppppp.", ".ppppp..", "..ppp...", "...p....", "........", "........"],
 }
 

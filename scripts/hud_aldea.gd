@@ -750,8 +750,15 @@ func abrir_final() -> void:
 	var f := o.ganados() - a
 	v.add_child(Interfaz.rotulo("%d por amistad y %d por la fuerza, en %d días" % [a, f, o.dia]))
 	v.add_child(Interfaz.rotulo("Te recuerdan como el pueblo que cantaba." if f == 0 else ("Te recuerdan como el pueblo que nadie pudo detener." if a == 0 else "Te recuerdan por tu canto y por tu fuerza."), Interfaz.SUAVE))
-	v.add_child(Interfaz.rotulo("La siguiente etapa será la ciudad.", Interfaz.SUAVE))
-	_fila(v, [Interfaz.boton("Ver linaje", _ver_linaje, false, 80), Interfaz.boton("Seguir", cerrar, true, 90)])
+	v.add_child(Interfaz.rotulo("Ahora pueden levantar una ciudad. Tus aliados y vasallos cuentan en lo que sigue.", Interfaz.SUAVE, 8, true, 280))
+	_fila(v, [Interfaz.boton("Ver linaje", _ver_linaje, false, 70), Interfaz.boton("Quedarme un rato", cerrar, false, 90), Interfaz.boton("Levantar la ciudad", _a_la_ciudad, true, 110)])
+
+
+func _a_la_ciudad() -> void:
+	Especie.guardar()
+	Especie.fundar_ciudad()
+	get_tree().paused = false
+	get_tree().change_scene_to_file(Especie.escena())
 
 
 func _al_perder() -> void:

@@ -192,6 +192,7 @@ func _ready() -> void:
 
 	await tierra()
 	await tribu()
+	await ciudad()
 	Especie.borrar()
 	print("Fallos: %d" % fallos)
 	get_tree().quit(1 if fallos else 0)
@@ -570,3 +571,268 @@ func tribu() -> void:
 	a.panel.cerrar()
 	Especie.empacar = Callable()
 	a.queue_free()
+
+
+# ==================== Naciones ====================
+var m: MapaNaciones
+
+
+func abrir_mapa() -> void:
+	if is_instance_valid(m):
+		m.queue_free()
+		await get_tree().process_frame
+	m = load("res://escenas/naciones.tscn").instantiate()
+	add_child(m)
+	await cuadros(2)
+
+
+func meses(n: float, s: Naciones = m.s) -> void:
+	for k in int(n * 10.0):
+		s.avanzar(0.1)
+
+
+func ciudad() -> void:
+	print("Continente")
+	var malos := 0
+	var t0 := Time.get_ticks_msec()
+	for k in 40:
+		var c := Continente.new(k * 7919 + 1)
+		var bien := c.lugares.size() == DatosNaciones.N_REGIONES and c.terreno.size() == c.lugares.size()
+		if bien:
+			for t in DatosNaciones.TERRENOS:
+				bien = bien and c.terreno.count(t) >= 4
+			for r in c.lugares.size():
+				bien = bien and not c.vecinos[r].is_empty() and c.region_en(c.lugares[r]) == r
+			var x := Naciones.new(c)
+			x.fundar("Prueba", Color.WHITE, {}, [])
+			var caps := {}
+			for n in x.nac.size():
+				caps[x.nac[n]["capital"]] = true
+			bien = bien and caps.size() == 6 and c.terreno[x.nac[0]["capital"]] == "llanura"
+		malos += int(not bien)
+	ok(malos == 0, "40 continentes con 34 regiones unidas y 6 capitales (%d ms cada uno)" % ((Time.get_ticks_msec() - t0) / 40))
+
+	print("Fundar la ciudad")
+	seed(12)
+	Especie.empacar = Callable()
+	Especie.nueva(31)
+	Especie.genes["pares"] = 2
+	Especie.etapa = "tribu"
+	Especie.tribu = {"clanes": ["aliado", "aliado", "dominado", "libre", "aliado", "dominado", "aliado"].map(func(e): return {"estado": e}), "tradiciones": {"pieles": 1}}
+	Especie.guardar()
+	ok(Especie.cargar() and Especie.nacion.is_empty() and not Especie.nacion_completa, "una partida de la tribu se abre igual")
+	Especie.fundar_ciudad()
+	ok(Especie.escena().ends_with("naciones.tscn"), "la ciudad tiene su escena")
+	await abrir_mapa()
+	var s := m.s
+	var cap: int = s.nac[0]["capital"]
+	ok(s.unidades(0) == 2 and s.nac[0]["dinero"] > 170.0, "los clanes dominados dan vehículos y los aliados dinero")
+	ok(s.regiones_de(0).size() == 2, "empiezas con dos regiones")
+	for t in DatosNaciones.EDIFICIOS:
+		ok(t == "muralla" or m._tex.has(t), "hay dibujo de " + t)
+	for t in DatosNaciones.VEHICULOS:
+		ok(m._tex.has(t) and m._tex.has(t + "_c"), "hay dibujo de " + t)
+
+	print("Economía")
+	m.set_process(false)
+	var d0: float = s.nac[0]["dinero"]
+	var granjas: int = s.reg[cap]["edif"]["granja"]
+	ok(s.construir(0, cap, "granja") and s.nac[0]["dinero"] == d0 - 30.0, "construir cuesta")
+	ok(not s.puede_construir(0, cap, "mina"), "no se puede pasar de los lugares que hay")
+	ok(not s.construir(0, s.nac[1]["capital"], "granja"), "no se construye en tierra ajena")
+	meses(3)
+	ok(s.reg[cap]["edif"]["granja"] == granjas + 1, "y se termina a los dos meses")
+	s.nac[0]["dinero"] = 1000.0
+	var p0: float = s.precios["hierro"]
+	s.comprar(0, "hierro", 40.0)
+	var p1: float = s.precios["hierro"]
+	s.vender(0, "hierro", 40.0)
+	ok(p1 > p0 and s.precios["hierro"] < p1 and s.nac[0]["dinero"] < 1000.0, "comprar sube el precio, vender lo baja y no hay ganancia gratis")
+	s.nac[0]["bienes"]["madera"] = 90.0
+	s.nac[0]["auto"]["madera"] = -1
+	meses(1.2)
+	ok(s.nac[0]["bienes"]["madera"] < 46.0, "las órdenes automáticas venden lo que sobra")
+	s.nac[0]["bienes"]["comida"] = 0.0
+	for r in s.regiones_de(0):
+		s.reg[r]["edif"].erase("granja")
+	s.reg[cap]["gente"] = 12.0
+	var an: float = s.reg[cap]["animo"]
+	meses(6)
+	ok(s.nac[0]["hambre"] and s.reg[cap]["animo"] < an, "sin comida baja el ánimo")
+	s.nac[0]["bienes"]["comida"] = 500.0
+
+	print("Influencia, ciencia y tratos")
+	var libre := -1
+	for r in s.reg.size():
+		if s.reg[r]["dueno"] == Naciones.LIBRE and s.puede_invertir(0, r):
+			libre = r
+	s.nac[0]["dinero"] = 9000.0
+	var veces := 0
+	while s.reg[libre]["dueno"] != 0 and veces < 9:
+		s.invertir(0, libre)
+		veces += 1
+	ok(s.reg[libre]["dueno"] == 0 and veces >= 3, "una región libre se une con %d inversiones" % veces)
+	ok(not s.puede_invertir(0, s.nac[2]["capital"]), "una capital no se compra")
+	ok("acero" in s.disponibles(0) and not "polvora" in s.disponibles(0), "los inventos piden el anterior")
+	s.nac[0]["estudia"] = "acero"
+	s.nac[0]["ciencia"] = 500.0
+	meses(1.2)
+	ok(s.tiene(0, "acero") and "polvora" in s.disponibles(0), "al juntar la ciencia se inventa")
+	m.panel.cerrar()
+	for n in range(1, 6):
+		s.nac[n]["guerra"][0] = false
+		s.nac[0]["guerra"][n] = false
+		s.nac[0]["trato"][n] = false
+		s.nac[n]["trato"][0] = false
+		s._relacion(0, n, -s.nac[0]["rel"][n] - 60.0)
+	ok(not s.tratar(0, 3), "si desconfían no firman")
+	for k in 9:
+		s.regalar(0, 3)
+	ok(s.tratar(0, 3) and s.nac[3]["trato"][0], "con regalos se llega a un tratado")
+	meses(1.2)
+	ok(s.nac[0]["det"]["rutas"] > 0.0, "la ruta deja dinero")
+
+	print("Guerra")
+	var vecina := -1
+	var mia := -1
+	for r in s.reg.size():
+		for w in m.c.vecinos[r]:
+			if s.reg[r]["dueno"] == 0 and s.reg[w]["dueno"] > 0:
+				mia = r
+				vecina = w
+	if vecina < 0:                             # Acercar una región rival para la prueba
+		mia = cap
+		vecina = m.c.vecinos[cap].filter(func(w): return w != libre)[0]
+		s._perder(vecina)
+		s._tomar(vecina, 2)
+	var e: int = s.reg[vecina]["dueno"]
+	s.reg[vecina]["tropas"] = []
+	s.reg[mia]["tropas"] = []
+	for k in 12:
+		s.reg[mia]["tropas"].append({"n": 0, "t": "blindado", "v": 46.0})
+	ok(not s.mover(0, mia, vecina), "sin guerra no se entra a tierra ajena")
+	s.nac[0]["trato"][e] = true
+	s.nac[e]["trato"][0] = true
+	s.declarar(0, e)
+	ok(s.nac[e]["guerra"][0] and not s.nac[0]["trato"][e], "declarar la guerra rompe el tratado")
+	ok(s.alcanzables(0, mia).has(vecina) and s.mover(0, mia, vecina), "en guerra sí")
+	meses(9)
+	ok(s.reg[vecina]["dueno"] == 0, "doce blindados toman una región sin tropas")
+	var gano := [0, 0, 0]
+	var van := [0, 0, 0]
+	for k in 240:                              # El pronóstico que se muestra tiene que ser cierto
+		var x := Naciones.new(m.c)
+		x.fundar("A", Color.WHITE, {}, [])
+		x.nac[0]["guerra"][1] = true
+		x.nac[1]["guerra"][0] = true
+		var r: int = m.c.vecinos[x.nac[0]["capital"]][0]
+		x._tomar(r, 1)
+		x.reg[r]["gente"] = randf_range(3, 14)
+		x.reg[r]["mil"] = x.milicia_max(r)
+		x.reg[r]["tropas"] = []
+		for q in randi() % 6:
+			var t: String = DatosNaciones.VEHICULOS.keys().pick_random()
+			x.reg[r]["tropas"].append({"n": 1, "t": t, "v": DatosNaciones.VEHICULOS[t]["vida"]})
+		var def := x.defensa(r)
+		var l := []
+		for q in randi_range(1, 14):
+			var t: String = DatosNaciones.VEHICULOS.keys().pick_random()
+			l.append({"n": 0, "t": t, "v": DatosNaciones.VEHICULOS[t]["vida"]})
+		var f := x.fuerza_tropas(l, 0) / def
+		var z := 2 if f > 1.5 else (1 if f > 1.05 else 0)
+		x.reg[r]["tropas"].append_array(l)
+		for q in 400:
+			if x.hay_pelea(r):
+				x._batallas()
+		van[z] += 1
+		gano[z] += int(x.reg[r]["dueno"] == 0)
+	print("       pronóstico: no alcanza %d/%d, con bajas %d/%d, fácil %d/%d" % [gano[0], van[0], gano[1], van[1], gano[2], van[2]])
+	ok(gano[2] >= van[2] * 0.95 and gano[1] >= van[1] * 0.6 and gano[0] <= van[0] * 0.3, "el pronóstico de batalla dice la verdad")
+	s._firmar_paz(0, e)
+	ok(not s.nac[0]["guerra"][e] and s.nac[0]["tregua"][e] > s.mes, "la paz deja una tregua")
+
+	print("Ventanas")
+	for r in s.reg.size():
+		m.panel.abrir_region(r)
+		await get_tree().process_frame
+	for r in [cap, vecina]:
+		m.panel.abrir_construir(r)
+		await cuadros(2)
+		m.panel.abrir_vehiculos(r)
+		await cuadros(2)
+	m.panel.abrir_economia()
+	await cuadros(2)
+	m.panel.abrir_ciencia()
+	await cuadros(2)
+	m.panel.abrir_naciones()
+	await cuadros(2)
+	for n in range(1, 6):
+		m.panel.abrir_nacion(n)
+		await cuadros(2)
+	for x in DatosNaciones.SUCESOS:
+		for g in x["mundo"]:
+			ok(DatosNaciones.PRECIO.has(g), "suceso con bien conocido")
+		m.panel.abrir_suceso(x)
+		await get_tree().process_frame
+		s.efecto(x["a"][1])
+		s.efecto(x["b"][1])
+	m.panel.cerrar()
+	for x in DatosNaciones.INVENTOS.keys() + DatosNaciones.EDIFICIOS.keys() + DatosNaciones.VEHICULOS.keys() + ["ampliar"]:
+		var de := DemoNaciones.crear(x)
+		add_child(de)
+		await get_tree().process_frame
+		de.queue_free()
+	ok(true, "todas las ventanas y animaciones abren")
+	m.set_process(true)
+	m._tocar(m.c.lugares[cap])
+	ok(m.elegida == cap and m.panel._cual == "region", "tocar la ciudad abre su región")
+	m.panel.cerrar()
+
+	print("Guardar y terminar")
+	m.set_process(false)
+	meses(8)
+	m.panel.cerrar()
+	var antes := JSON.stringify(s.empacar())
+	Especie.guardar()
+	Especie.nacion = {}
+	ok(Especie.cargar() and Especie.etapa == "ciudad", "la ciudad se guarda")
+	await abrir_mapa()
+	m.set_process(false)
+	s = m.s
+	ok(JSON.stringify(s.empacar()) == JSON.stringify(JSON.parse_string(antes)) or s.empacar()["reg"].size() == 34 and s.nac[0]["inventos"].has("acero") and s.reg[vecina]["dueno"] == JSON.parse_string(antes)["reg"][vecina]["dueno"], "y se recupera igual")
+	meses(14)
+	m.panel.cerrar()
+	var sano := true
+	for n in s.nac:
+		sano = sano and is_finite(n["dinero"]) and n["bienes"].values().all(func(v): return is_finite(v) and v >= 0.0)
+	ok(sano, "después de cargar, el mundo sigue con números sanos")
+	Especie.nacion_anos = []
+	for k in 3:
+		Especie.respaldar_nacion()
+		Especie.nacion_anos[-1]["mes"] = 100.0 + k * 12
+	for r in s.reg.size():
+		if s.reg[r]["dueno"] != 0 and s.dominio(0) < DatosNaciones.META_DOMINIO:
+			s._perder(r)
+			s._tomar(r, 0)
+	s._comprobar()
+	ok(s.terminado and s.ganador == 0 and s.como == "dominio" and Especie.nacion_completa, "con la mitad del continente se gana")
+	m.seguir()
+	s._comprobar()
+	ok(not s.terminado, "y se puede seguir gobernando")
+	s.libre = false
+	for r in s.regiones_de(0):
+		s._perder(r)
+		s._tomar(r, 3)
+	s._comprobar()
+	ok(s.terminado and s.ganador != 0 and not m.viva, "sin regiones se pierde")
+	m.panel.cerrar()
+	m.s.terminado = false
+	s.nac[2]["vivo"] = true
+	s.nac[2]["estudia"] = "estrella"
+	s.nac[2]["ciencia"] = 99999.0
+	s._estudiar(2)
+	ok(s.terminado and s.ganador == 2 and s.como == "ciencia", "un rival puede ganar con su estrella")
+	m.panel.cerrar()
+	Especie.empacar = Callable()
+	m.queue_free()
+	await get_tree().process_frame

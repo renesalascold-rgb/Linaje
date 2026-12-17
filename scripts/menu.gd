@@ -61,9 +61,15 @@ func _ready() -> void:
 				_jugar(), true, 120)
 			t3.size_flags_horizontal = SIZE_SHRINK_CENTER
 			v.add_child(t3)
-		elif Especie.etapa != "tribu":
+		elif Especie.etapa == "tribu" and Especie.tribu_completa:
+			var t5 := Interfaz.boton("Levantar la ciudad", func():
+				Especie.fundar_ciudad()
+				_jugar(), true, 120)
+			t5.size_flags_horizontal = SIZE_SHRINK_CENTER
+			v.add_child(t5)
+		elif Especie.etapa != "ciudad":
 			# Solo mientras es prototipo: quitar antes de publicar
-			var t4 := Interfaz.boton("Saltar a la tierra" if Especie.etapa == "mar" else "Saltar a la tribu", Callable(), false, 120)
+			var t4 := Interfaz.boton("Saltar a la " + {"mar": "tierra", "tierra": "tribu", "tribu": "ciudad"}[Especie.etapa], Callable(), false, 120)
 			for c in t4.pressed.get_connections():
 				t4.pressed.disconnect(c["callable"])
 			t4.pressed.connect(_saltar.bind(t4))

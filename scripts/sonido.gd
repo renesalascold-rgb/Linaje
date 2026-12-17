@@ -3,7 +3,8 @@ extends Node
 
 const NOMBRES := ["toque", "brote", "comer", "impulso", "golpe", "embestida", "alarma", "lista", "evolucion", "muerte", "fuente", "antiguo", "don_destello", "don_esporas", "don_remolino", "don_descarga",
 	"salto", "aterriza", "mordida", "canto", "responde", "unirse",
-	"talar", "picar", "construir", "nace", "tambor", "tambor_guerra"]
+	"talar", "picar", "construir", "nace", "tambor", "tambor_guerra",
+	"moneda", "disparo", "motor", "noticia", "invento"]
 var _clips := {}
 var _voces: Array[AudioStreamPlayer] = []
 var _i := 0

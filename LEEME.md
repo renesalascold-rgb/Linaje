@@ -1,6 +1,6 @@
 # Linaje (nombre provisional)
 
-Juego de evolución en pixel art para Android. Prototipo con tres etapas: el mar, la tierra y la tribu. Hecho en Godot 4.8.
+Juego de evolución en pixel art para Android. Prototipo con cuatro etapas: el mar, la tierra, la tribu y la ciudad. Hecho en Godot 4.8.
 
 Comes, creces y, en cada generación, **tu forma de vivir decide qué mutaciones aparecen**: si cazas salen mandíbulas,
 si te muerden salen espinas, si cantas sale una cresta.
@@ -10,7 +10,10 @@ si te muerden salen espinas, si cantas sale una cresta.
 - **La tierra:** correr, saltar, morder y cantar. Fuera del agua te secas. Cantarle a otro ser cuando brilla lo une a tu
   manada. Se completa al despertar los 4 árboles madre y llegar a 7 generaciones en tierra.
 - **La tribu:** gestión vista desde arriba. Se reparten oficios, se juntan comida, madera y piedra, se construye y se
-  pasan las noches alrededor del fuego. Se completa al reunir a los 4 clanes, con regalos y canto o por la fuerza.
+  pasan las noches alrededor del fuego. Se completa al reunir a 6 de los 7 clanes, con regalos y canto o por la fuerza.
+- **La ciudad:** un continente con 34 regiones y seis naciones. Cada región produce según su terreno y sus edificios; hay un
+  mercado mundial con precios que cambian, 16 inventos, vehículos, tratados y guerras. Se gana con la mitad del continente,
+  con el 42% de la economía del mundo durante un año o con el Proyecto Estrella. Los rivales pueden ganar antes.
 
 En la portada hay un botón para **saltar de etapa**, solo para probar: hay que quitarlo antes de publicar
 (`scripts/menu.gd`, junto a `_saltar`).
@@ -22,7 +25,7 @@ Al subir el proyecto a la rama `main` de GitHub, se compila solo: Actions > la c
 1. Descarga Godot 4.8 (versión estándar, no .NET) de https://godotengine.org
 2. Importar > elige `project.godot` > Importar y editar. F5 para jugar.
 3. Mar: WASD o flechas para nadar, Espacio impulso. Tierra: A y D caminan, Espacio salta, J muerde, L canta, S baja de
-   una repisa. Tribu: todo con el ratón. En mar y tierra: E don, Q evolucionar, Esc pausa. El ratón funciona como un dedo.
+   una repisa. Tribu y ciudad: todo con el ratón. En mar y tierra: E don, Q evolucionar, Esc pausa. El ratón funciona como un dedo.
 
 ## Cambiar cosas sin programar
 Casi todo está en `scripts/datos.gd`:
@@ -37,7 +40,8 @@ Casi todo está en `scripts/datos.gd`:
 | Qué tan difícil es: hambre, daño, alfas | sección Dificultad |
 | Todo lo de la tierra: humedad, salto, daño, zonas, fauna | desde el letrero `TIERRA` |
 | Todo lo de la tribu: edificios, clanes, tradiciones, noches, misiones | `scripts/datos_tribu.gd` |
-| Los dibujos de la aldea | `arte/aldea/*.png` |
+| Todo lo de la ciudad: precios, edificios, vehículos, inventos, rivales, dificultad | `scripts/datos_naciones.gd` |
+| Los dibujos de la aldea | `arte/aldea/*.png` (los de la ciudad, `arte/naciones/`) |
 | Qué costumbre pesa más | `PESOS` |
 
 Los seres se dibujan con código a partir de sus genes (`scripts/cuerpo.gd`): para crear uno, agrega una línea en `FAUNA`.
@@ -48,7 +52,8 @@ Sonidos: `sonido/`, con el mismo nombre de archivo. Corales e ícono: `arte/`.
     godot --headless --fixed-fps 30 res://pruebas/bot.tscn -- partidas=3 minutos=35
     godot --headless --fixed-fps 30 res://pruebas/bot_tierra.tscn -- partidas=3 minutos=30 estilo=mixto
     godot --headless res://pruebas/bot_aldea.tscn -- partidas=3 dias=25 estilo=canto        # o guerra, o mixto
-    xvfb-run -a godot --rendering-driver opengl3 res://pruebas/fotos.tscn -- fotos=/tmp        # también fotos_tierra y fotos_aldea
+    godot --headless res://pruebas/bot_naciones.tscn -- partidas=30 tribu=mixta estilo=habil   # guerrero, mercader, mixto, quieto
+    xvfb-run -a godot --rendering-driver opengl3 res://pruebas/fotos.tscn -- fotos=/tmp        # también fotos_tierra, fotos_aldea y fotos_naciones
     xvfb-run -a godot --rendering-driver opengl3 --resolution 400x240 res://pruebas/demos.tscn -- fotos=/tmp tierra=1
 
 La primera revisa las reglas, las de bot juegan solas para medir la dificultad y las demás toman retratos.

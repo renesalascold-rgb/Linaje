@@ -17,6 +17,10 @@ Para ahorrar: leer solo los archivos de la tarea. No abrir `arte/`, `sonido/` ni
 - Tribu: `datos_tribu.gd` (números y textos), `aldea.gd` (simulación, dibujo y guardado), `aldeano.gd` (inteligencia),
   `comarca.gd` (mapa, recursos, caminos, niebla), `cuerpo_arriba.gd`, `hud_aldea.gd`, `coro.gd`, `demo_tribu.gd`,
   `sombreadores/aldea.gdshader`, `herramientas/generar_arte_aldea.py`.
+- Ciudad (naciones): `datos_naciones.gd` (números y textos), `naciones.gd` (TODAS las reglas, sin dibujo: economía, mercado,
+  ciencia, ejércitos, diplomacia y rivales en `pensar()`), `continente.gd` (mapa y sus texturas), `mapa_naciones.gd` (escena:
+  dibujo, toques, guardado), `hud_naciones.gd`, `demo_naciones.gd` (animaciones), `sombreadores/naciones.gdshader`,
+  `herramientas/generar_arte_naciones.py` y `generar_sonidos_naciones.py`.
 - `scripts/demostracion.gd`: animación de cada mutación y don; una función `_clave()` por cada uno.
 - `scripts/hud.gd`: barras y ventanas. `controles.gd`: táctil. `interfaz.gd`: estilo. `menu.gd`, `linaje.gd`, `retrato.gd`.
 
@@ -26,6 +30,9 @@ Para ahorrar: leer solo los archivos de la tarea. No abrir `arte/`, `sonido/` ni
 - Una mutación nueva: entrada en `Datos.MUTACIONES`, su efecto en `especie.gd`, su dibujo en `cuerpo.gd` y su animación en `demostracion.gd`.
 - Una tradición nueva: `DatosTribu.TRADICIONES`, su efecto en `aldea.gd` (buscar `trad(`) y su animación en `demo_tribu.gd`.
 - El estado de la tribu vive en `Especie.tribu`: lo que se agregue va en `Aldea.empacar()` y `_desempacar()`.
+- Un invento, edificio o vehículo nuevo: `DatosNaciones`, su efecto en `naciones.gd` y su animación en `demo_naciones.gd`.
+  El estado vive en `Especie.nacion`: lo nuevo se lee con respaldo en `Naciones.desempacar()`.
+- En las naciones todas siguen las mismas reglas; la dificultad está en `VENTAJA_RIVAL` y en lo bien que decide `pensar()`.
 - Una costumbre nueva: `Datos.COSTUMBRES`, `Datos.PESOS` y un `Especie.anotar()` donde ocurra.
 - Todo se dibuja en coordenadas enteras, sin suavizado, para que siga siendo pixel art.
 - En la partida, nada de `Button`: solo atiende un dedo. Va en `controles.gd`. En ventanas sí se usa.
@@ -41,6 +48,9 @@ En tierra el bot debe tardar de 8 a 25 minutos y morir de 0 a 5 veces.
 En la tribu (siete clanes que crecen y se someten entre ellos) el bot con `estilo=canto` o `mixto` debe ganar de la mitad a
 cuatro quintos de las partidas, perdiendo gente; con `guerra`, cerca de la mitad; con `descuidado`, siempre debe perder.
 
+En la ciudad, `bot_naciones` con `tribu=mixta`: `habil` debe ganar cerca de la mitad, `mercader` y `mixto` un tercio,
+`guerrero` menos y `quieto` nunca; deben verse victorias por dominio, economía y ciencia. Con 30 partidas o más: varía mucho.
+
 ## Estado
-Mar, tierra y tribu jugables. René probó mar y tierra: fluidas y con dificultad a su gusto; no cambiarlas sin que lo pida.
-Sigue la ciudad. Pendiente: nombre definitivo, quitar el botón de saltar etapa, anuncios y compra para quitarlos.
+Mar, tierra, tribu y ciudad jugables. René probó mar y tierra: fluidas y con dificultad a su gusto; no cambiarlas sin que lo pida.
+La tribu le gustó, pero la pidió más difícil (0.5). La ciudad (0.6) falta que la pruebe. Sigue el espacio. Pendiente: nombre definitivo, quitar el botón de saltar etapa, anuncios y compra para quitarlos.

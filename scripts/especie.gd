@@ -18,7 +18,7 @@ var vida := 100.0
 var lugar := Vector2.ZERO     ## Donde reaparece (inicio o última fuente)
 var muertes := 0
 var terminada := false            ## Completó el mar
-var etapa := "mar"                ## "mar" o "tierra"
+var etapa := "mar"                ## "mar", "tierra", "tribu" o "ciudad"
 var gen_tierra := 0               ## Generaciones vividas en tierra (0 si sigue en el mar)
 var humedad := 1.0                ## 1 empapada, 0 seca
 var arboles: Array = [false, false, false, false]
@@ -27,6 +27,9 @@ var tierra_completa := false
 var tribu := {}                   ## Estado de la aldea; lo arma Aldea.empacar()
 var tribu_completa := false
 var tribu_dias: Array = []         ## Los últimos amaneceres, para poder regresar si pierdes
+var nacion := {}                   ## Estado de la etapa de la ciudad; lo arma MapaNaciones.empacar()
+var nacion_anos: Array = []        ## Los últimos años, para poder regresar si pierdes
+var nacion_completa := false
 var empacar := Callable()         ## Se llama antes de guardar, si hay una aldea abierta
 var hay_especie := false
 var ajustes := {"sonido": true, "musica": true, "vibrar": true}
@@ -65,6 +68,9 @@ func nueva(s := 0) -> void:
 	tribu = {}
 	tribu_dias = []
 	tribu_completa = false
+	nacion = {}
+	nacion_anos = []
+	nacion_completa = false
 	hay_especie = true
 	vida = vida_max()
 	_retratar("", "")
@@ -204,6 +210,29 @@ func respaldar_tribu() -> void:
 		tribu_dias.pop_front()
 
 
+## Cómo quedó cada clan de la tribu: "aliado", "dominado" o "libre".
+func trato_clanes() -> Array:
+	return tribu.get("clanes", []).map(func(c): return c["estado"])
+
+
+func fundar_ciudad() -> void:
+	empacar = Callable()
+	etapa = "ciudad"
+	nacion = {}
+	nacion_anos = []
+	nacion_completa = false
+	_retratar("", "Levantó su primera ciudad")
+	guardar()
+
+
+func respaldar_nacion() -> void:
+	if empacar.is_valid():
+		empacar.call()
+	nacion_anos.append(nacion.duplicate(true))
+	if nacion_anos.size() > 4:
+		nacion_anos.pop_front()
+
+
 ## Pasa a la etapa que sigue sin completarla. Solo para probar el prototipo.
 func saltar_etapa() -> void:
 	if etapa == "mar":
@@ -212,10 +241,13 @@ func saltar_etapa() -> void:
 	elif etapa == "tierra":
 		tierra_completa = true
 		fundar_tribu()
+	elif etapa == "tribu":
+		tribu_completa = true
+		fundar_ciudad()
 
 
 func escena() -> String:
-	return "res://escenas/%s.tscn" % {"mar": "oceano", "tierra": "tierra", "tribu": "aldea"}[etapa]
+	return "res://escenas/%s.tscn" % {"mar": "oceano", "tierra": "tierra", "tribu": "aldea", "ciudad": "naciones"}[etapa]
 
 
 # --- Costumbres ---
@@ -354,6 +386,7 @@ func guardar() -> void:
 			"muertes": muertes, "terminada": terminada,
 			"etapa": etapa, "gen_tierra": gen_tierra, "humedad": humedad, "arboles": arboles,
 			"manada": manada, "tierra_completa": tierra_completa, "tribu": tribu, "tribu_dias": tribu_dias, "tribu_completa": tribu_completa,
+			"nacion": nacion, "nacion_anos": nacion_anos, "nacion_completa": nacion_completa,
 		}))
 
 
@@ -391,6 +424,9 @@ func cargar() -> bool:
 	tribu = d.get("tribu", {})
 	tribu_dias = d.get("tribu_dias", [])
 	tribu_completa = d.get("tribu_completa", false)
+	nacion = d.get("nacion", {})
+	nacion_anos = d.get("nacion_anos", [])
+	nacion_completa = d.get("nacion_completa", false)
 	hay_especie = true
 	return true
 
