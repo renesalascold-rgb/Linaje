@@ -58,7 +58,7 @@ def choza(n, t):
     for x in range(-16, 17, 3): l.px(17.5+x, 22, c[1])
     l.rect(17, 0, 2, 3, H('6d5060')); l.contorno(); l.guarda(n)
 choza('choza', ('a0603c', 'd08a4e', 'f2b86a'))
-for k, t in enumerate((('2f7a5c', '4fae7c', '8fe0a8'), ('a04a74', 'd8749c', 'ffb0cc'), ('96382f', 'cf5a48', 'ff9078'), ('56409c', '8065d0', 'b49cff'))): choza(f'choza_{k}', t)
+for k, t in enumerate((('2f7a5c', '4fae7c', '8fe0a8'), ('a04a74', 'd8749c', 'ffb0cc'), ('96382f', 'cf5a48', 'ff9078'), ('56409c', '8065d0', 'b49cff'), ('2c6496', '4a94cc', '8fd0ff'), ('b0642a', 'e08c3c', 'ffc078'), ('a08a3c', 'd4bc5c', 'ffec9c'))): choza(f'choza_{k}', t)
 l = L(38, 36); l.rect(6, 15, 26, 17, H('8a5a40')); l.rect(6, 15, 26, 2, H('54394a'))
 for x in range(8, 32, 5): l.rect(x, 17, 1, 15, H('6a4234'))
 l.rect(14, 20, 10, 12, H('2a1a24')); l.rect(15, 24, 8, 8, H('e8b45a')); l.elipse(18.5, 24, 3.6, 2, H('ffd98a'))
@@ -98,3 +98,15 @@ for y in range(8):
     w = 1+y*1.3
     for x in range(int(-w), int(w)+1): l.px(11.5+x, 2+y, H('cf5a48') if x < w*.3 else H('96382f'))
 l.rect(8, 10, 2, 2, H('ffe08a')); l.rect(14, 10, 2, 2, H('ffe08a')); l.contorno(); l.guarda('torre')
+
+l = L(38, 34); l.rect(5, 14, 28, 17, H('6a4234'))
+for x in range(5, 33, 4): l.rect(x, 12, 3, 19, H('8a5a40')); l.rect(x, 12, 1, 19, H('b07a54')); l.px(x+1, 11, H('8a5a40'))
+l.rect(14, 19, 10, 12, H('1c1424')); l.rect(15, 20, 8, 1, H('ff8f4a'))
+for y in range(9):
+    w = 10+y*.95
+    for x in range(int(-w), int(w)+1): l.px(18.5+x, 3+y, H('96382f') if (x+y*2) % 5 else H('6d2a2c'))
+for a, b in ((8, 1), (28, 1)): l.rect(a, b, 1, 12, H('e8d2b0')); l.rect(a+1, b, 5, 4, H('ff7a6b'))
+l.rect(17, 21, 4, 5, H('b4c2e0')); l.px(18, 26, H('b4c2e0')); l.px(19, 26, H('8f9ac4')); l.contorno(); l.guarda('cuartel')
+l = L(34, 32); l.elipse(16.5, 22, 13, 8, H('3f6f5c')); l.elipse(16.5, 19, 13, 9, H('5c9a78')); l.elipse(14, 16, 9, 5.5, H('8fd0a0'))
+for k in range(9): a = k*math.tau/9; l.px(16.5+math.cos(a)*11, 20+math.sin(a)*7, H('ffa8e0'))
+l.rect(12, 20, 9, 10, H('1c1424')); l.rect(13, 21, 7, 1, H('ffcf7a')); l.rect(15, 5, 4, 10, H('eafff8')); l.rect(12, 8, 10, 4, H('eafff8')); l.rect(16, 6, 2, 8, H('ff7fa8')); l.rect(13, 9, 8, 2, H('ff7fa8')); l.contorno(); l.guarda('curandero')

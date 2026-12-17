@@ -26,6 +26,7 @@ var manada: Array = []            ## Aliados: {zona, idx, radio}
 var tierra_completa := false
 var tribu := {}                   ## Estado de la aldea; lo arma Aldea.empacar()
 var tribu_completa := false
+var tribu_dias: Array = []         ## Los últimos amaneceres, para poder regresar si pierdes
 var empacar := Callable()         ## Se llama antes de guardar, si hay una aldea abierta
 var hay_especie := false
 var ajustes := {"sonido": true, "musica": true, "vibrar": true}
@@ -62,6 +63,7 @@ func nueva(s := 0) -> void:
 	manada = []
 	tierra_completa = false
 	tribu = {}
+	tribu_dias = []
 	tribu_completa = false
 	hay_especie = true
 	vida = vida_max()
@@ -192,6 +194,14 @@ func fundar_tribu() -> void:
 	tribu = {}
 	_retratar("", "Se juntó alrededor del fuego")
 	guardar()
+
+
+func respaldar_tribu() -> void:
+	if empacar.is_valid():
+		empacar.call()
+	tribu_dias.append(tribu.duplicate(true))
+	if tribu_dias.size() > 4:
+		tribu_dias.pop_front()
 
 
 ## Pasa a la etapa que sigue sin completarla. Solo para probar el prototipo.
@@ -343,7 +353,7 @@ func guardar() -> void:
 			"don": don, "avance": avance, "vida": vida, "lugar": [lugar.x, lugar.y],
 			"muertes": muertes, "terminada": terminada,
 			"etapa": etapa, "gen_tierra": gen_tierra, "humedad": humedad, "arboles": arboles,
-			"manada": manada, "tierra_completa": tierra_completa, "tribu": tribu, "tribu_completa": tribu_completa,
+			"manada": manada, "tierra_completa": tierra_completa, "tribu": tribu, "tribu_dias": tribu_dias, "tribu_completa": tribu_completa,
 		}))
 
 
@@ -379,6 +389,7 @@ func cargar() -> bool:
 	manada = d.get("manada", [])
 	tierra_completa = d.get("tierra_completa", false)
 	tribu = d.get("tribu", {})
+	tribu_dias = d.get("tribu_dias", [])
 	tribu_completa = d.get("tribu_completa", false)
 	hay_especie = true
 	return true

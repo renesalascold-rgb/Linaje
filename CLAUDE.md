@@ -38,7 +38,8 @@ Ver los comandos en LEEME.md. Todo debe terminar en `Fallos: 0`. El bot debe com
 
 En tierra el bot debe tardar de 8 a 25 minutos y morir de 0 a 5 veces.
 
-En la tribu el bot debe completar la etapa en 5 a 12 días con los tres estilos.
+En la tribu (siete clanes que crecen y se someten entre ellos) el bot con `estilo=canto` o `mixto` debe ganar de la mitad a
+cuatro quintos de las partidas, perdiendo gente; con `guerra`, cerca de la mitad; con `descuidado`, siempre debe perder.
 
 ## Estado
 Mar, tierra y tribu jugables. René probó mar y tierra: fluidas y con dificultad a su gusto; no cambiarlas sin que lo pida.

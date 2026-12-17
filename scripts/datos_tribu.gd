@@ -8,7 +8,7 @@ const GENTE_INICIAL := 6
 const CUPO_INICIAL := 8
 const BODEGA_INICIAL := 80
 const RECURSOS_INICIALES := {"comida": 40.0, "madera": 30.0, "piedra": 0.0}
-const COME := 0.042                 ## Comida por aldeano por segundo
+const COME := 0.045                 ## Comida por aldeano por segundo
 const FUEGO_DIA := 0.035            ## Madera por segundo que quema la fogata
 const FUEGO_NOCHE := 0.085
 const PASO := 35.0                  ## Velocidad al caminar
@@ -37,7 +37,9 @@ const EDIFICIOS := {
 	"taller": {"nombre": "Taller", "madera": 35, "piedra": 25, "que": "Todos trabajan 25% más rápido", "maximo": 2, "obra": 20.0},
 	"circulo": {"nombre": "Círculo de canto", "madera": 25, "piedra": 20, "que": "Los cantores rinden 50% más", "maximo": 2, "obra": 18.0},
 	"torre": {"nombre": "Torre", "madera": 25, "piedra": 30, "que": "Ataca a quien se acerque", "maximo": 5, "obra": 18.0},
-	"hoguera": {"nombre": "Avivar el fuego", "madera": 40, "piedra": 35, "que": "Más luz, más territorio y caben 3 más", "maximo": 3, "obra": 0.0},
+	"cuartel": {"nombre": "Cuartel", "madera": 30, "piedra": 30, "que": "Los guerreros pegan y aguantan 25% más", "maximo": 2, "obra": 20.0},
+	"curandero": {"nombre": "Curandero", "madera": 25, "piedra": 15, "que": "Los heridos sanan mucho más rápido", "maximo": 1, "obra": 16.0},
+	"hoguera": {"nombre": "Más fuego", "madera": 40, "piedra": 35, "que": "Más luz, más territorio y caben 3 más", "maximo": 3, "obra": 0.0},
 }
 
 # --- Costumbres de la tribu: deciden qué tradiciones propone el consejo ---
@@ -68,23 +70,41 @@ const TRADICIONES := {
 }
 const NIVEL_MAX := 3
 
-# --- Los cuatro clanes. `ser` apunta a Datos.FAUNA_TIERRA ---
+# --- Los clanes vecinos. `ser` apunta a Datos.FAUNA_TIERRA ---
+## agresion: qué tanto busca pelea (0 a 1). ritmo: qué tan rápido crece. fuerza: lo que vale cada uno peleando.
 const CLANES := [
-	{"nombre": "Clan Caparazón", "ser": [0, 1], "amistad": 45.0, "gusta": "regalo", "gente": 5, "color": Color("7fd6a0"), "da": "comida",
+	{"nombre": "Clan Caparazón", "ser": [0, 1], "amistad": 45.0, "gusta": "regalo", "gente": 5, "color": Color("7fd6a0"), "da": "comida", "agresion": 0.10, "ritmo": 0.85, "fuerza": 0.95,
 		"saludo": "Nos gusta la calma y comer bien."},
-	{"nombre": "Clan Zancón", "ser": [0, 2], "amistad": 38.0, "gusta": "canto", "gente": 6, "color": Color("ff9ec4"), "da": "madera",
+	{"nombre": "Clan Zancón", "ser": [0, 2], "amistad": 38.0, "gusta": "canto", "gente": 6, "color": Color("ff9ec4"), "da": "madera", "agresion": 0.20, "ritmo": 1.0, "fuerza": 0.95,
 		"saludo": "¿Ustedes también cantan? Queremos oírlos."},
-	{"nombre": "Clan Púa", "ser": [2, 3], "amistad": 16.0, "gusta": "fuerza", "gente": 8, "color": Color("ff7a6b"), "da": "piedra",
+	{"nombre": "Clan Púa", "ser": [2, 3], "amistad": 14.0, "gusta": "fuerza", "gente": 8, "color": Color("ff7a6b"), "da": "piedra", "agresion": 0.95, "ritmo": 1.15, "fuerza": 1.2,
 		"saludo": "Aquí se respeta a quien no se deja."},
-	{"nombre": "Clan Colmillo", "ser": [3, 3], "amistad": 26.0, "gusta": "fuerza", "gente": 10, "color": Color("a98bff"), "da": "piedra",
+	{"nombre": "Clan Colmillo", "ser": [3, 3], "amistad": 22.0, "gusta": "fuerza", "gente": 9, "color": Color("a98bff"), "da": "piedra", "agresion": 1.0, "ritmo": 1.2, "fuerza": 1.35,
 		"saludo": "La montaña es nuestra. ¿A qué vienen?"},
+	{"nombre": "Clan Trompa", "ser": [1, 1], "amistad": 40.0, "gusta": "regalo", "gente": 6, "color": Color("7fc4ff"), "da": "comida", "agresion": 0.25, "ritmo": 1.0, "fuerza": 1.1,
+		"saludo": "Un pueblo lleno es un pueblo contento."},
+	{"nombre": "Clan Pluma", "ser": [1, 4], "amistad": 27.0, "gusta": "canto", "gente": 7, "color": Color("ffb35a"), "da": "madera", "agresion": 0.75, "ritmo": 1.1, "fuerza": 1.1,
+		"saludo": "Bailamos antes de pelear. Y peleamos seguido."},
+	{"nombre": "Clan Duna", "ser": [2, 1], "amistad": 34.0, "gusta": "regalo", "gente": 6, "color": Color("ffe08a"), "da": "piedra", "agresion": 0.45, "ritmo": 1.05, "fuerza": 1.05,
+		"saludo": "Todo tiene un precio, hasta la paz."},
 ]
+const META_CLANES := 6              ## Clanes que hay que reunir para terminar la etapa
+const NIVEL_CLAN_MAX := 6
+const CADA_POLITICA := 46.0         ## Segundos entre intrigas de los clanes
+const LIGA_DESDE := 3               ## Al ganar tantos clanes, los demás se alían contra ti
+const AMISTAD_LIGA := 0.68          ## Con la liga formada, todo cuesta más
+const REBELION := 0.13              ## Probabilidad diaria de que un vasallo se libere solo
+const MAX_INCURSION := 13
+const TOMA_ALIADO := 26.0
+const TOMA_HOGAR := 14.0            ## Segundos que aguanta tu fuego sin defensa
+const CICLO_FRIO := 6               ## De cada tantos días, los dos últimos son de frío
+const VIDA_EDIFICIO := {"torre": 130.0}   ## Los demás aguantan 75
 const REGALO := 25                  ## Comida que cuesta un regalo
 const ESPERA_REGALO := 65.0
 const ESPERA_CORO := 80.0
-const INCURSION_DESDE := 2          ## Día en que los clanes hostiles empiezan a atacar
-const CADA_INCURSION := [95.0, 150.0]
-const HOSTIL := 30.0                ## Con menos amistad que esto, atacan
+const INCURSION_DESDE := 3          ## Día en que los clanes hostiles empiezan a atacar
+const CADA_INCURSION := [112.0, 165.0]
+const HOSTIL := 32.0                ## Con menos amistad que esto, atacan
 
 ## Lo que se va pidiendo al principio. La condición se revisa en aldea.gd.
 const MISIONES := [
@@ -97,5 +117,5 @@ const MISIONES := [
 	["explorar", "Usa Enviar para explorar y encontrar un clan"],
 	["cantores", "Ten 2 cantores y visita a un clan"],
 	["clan1", "Gana tu primer clan, por las buenas o por las malas"],
-	["clan4", "Reúne a los cuatro clanes"],
+	["clan4", "Reúne a 6 clanes antes de que otro te someta"],
 ]

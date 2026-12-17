@@ -78,10 +78,14 @@ func _ready() -> void:
 	await pasar(0.4)
 	await foto("a08_noche")
 	o.tiempo = DatosTribu.DIA * (o.dia + 0.1)
-	for k in 4:
+	for k in Aldea.N:
 		o.comarca.descubrir(o.comarca.clanes[k], 150.0)
 	correr(1.0)
-	for k in 4:
+	o._someter(6, 3)
+	o._someter(4, 3)
+	o.clanes[3]["nivel"] = 6
+	o.clanes[6]["nivel"] = 4
+	for k in [3, 6]:
 		o.centrar(o.comarca.clanes[k])
 		await pasar(0.3)
 		await foto("a1%d_clan" % k)
@@ -107,7 +111,21 @@ func _ready() -> void:
 	o.centrar(o.comarca.clanes[0])
 	await pasar(0.2)
 	await foto("a24_guerra")
+	o.regresar()
 	o.centrar(o.comarca.hogar)
+	o.dia = 5
+	for k in 400:
+		o._frio = 1.0
+	o.clanes[2]["nivel"] = 4
+	o._aldeano(o.comarca.hogar, "libre")
+	o.incursion(2)
+	for x in o.otros:
+		if x.oficio == "saqueador":
+			x.pos = o.comarca.hogar + Vector2(80, 30) + o._azar(30.0)
+			x.destino = -1
+	correr(3.0)
+	await pasar(0.2)
+	await foto("a24b_frio")
 	for c in o.costumbres:
 		o.costumbres[c] = 5
 	o.panel.abrir_consejo()

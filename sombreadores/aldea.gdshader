@@ -9,7 +9,8 @@ uniform vec2 cam;
 uniform vec2 mundo = vec2(1792.0, 1344.0);
 uniform float tiempo;
 uniform float noche;
-uniform vec4 luces[16];              // x, y, radio, fuerza
+uniform float frio = 0.0;            // 1: todo nevado
+uniform vec4 luces[24];              // x, y, radio, fuerza
 uniform vec4 territorio;             // x, y, radio, visible
 
 float bayer(vec2 p) {
@@ -42,6 +43,9 @@ void fragment() {
 	if (h > 0.45 && q.x >= 0.0 && q.x < 1.0 && q.y >= 0.0 && q.y < 2.0) c = mix(c, vec3(0.42, 0.72, 0.45), 0.5);
 	if (h > 0.93 && q.x >= 0.0 && q.x < 2.0 && q.y >= 0.0 && q.y < 2.0) c = (h > 0.965) ? vec3(1.0, 0.75, 0.88) : vec3(0.98, 0.90, 0.60);
 
+	// Nieve de la temporada de frío
+	if (frio > 0.0 && escalon(clamp(frio * 1.5 - r1 * 0.9 + (r2 - 0.5) * 0.5, 0.0, 1.0), 4.0, b) > 0.5) c = mix(vec3(0.72, 0.82, 0.92), vec3(0.86, 0.93, 0.98), escalon(r2 * 1.3 - 0.1, 3.0, b));
+
 	// Arena y agua
 	if (m.r > 0.425) c = mix(vec3(0.66, 0.60, 0.44), vec3(0.76, 0.70, 0.52), escalon(r2, 3.0, b));
 	if (m.r > 0.475) {
@@ -68,7 +72,7 @@ void fragment() {
 
 	// Luz de noche
 	float lum = 0.0;
-	for (int k = 0; k < 16; k++) {
+	for (int k = 0; k < 24; k++) {
 		if (luces[k].w > 0.0) lum = max(lum, luces[k].w * clamp(1.35 - distance(p, luces[k].xy) / luces[k].z, 0.0, 1.0));
 	}
 	lum = escalon(lum, 5.0, b);

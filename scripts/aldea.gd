@@ -3,6 +3,9 @@ extends Partida
 ## La etapa de la tribu, vista desde arriba: oficios, recursos, edificios, noches, clanes y tradiciones.
 ## El estado se guarda en Especie.tribu con empacar() y se recupera con _desempacar().
 
+const CHOZAS := [Vector2(-34, -30), Vector2(36, -14), Vector2(-40, 22), Vector2(30, 30), Vector2(4, -44), Vector2(-70, -6), Vector2(68, 12), Vector2(-8, 50)]
+const N := 7                          ## Cuántos clanes hay
+
 signal consejo_listo
 signal mision_nueva
 signal llegada_coro(clan: int)
@@ -38,10 +41,15 @@ var velocidad_juego := 1
 var hambre := 0.0
 var noche := 0.0
 var sitio := {}                       ## Clan que se está tomando: {k, t}
+var liga := false                     ## Los clanes libres se unieron contra ti
+var toma := 0.0                       ## Segundos que llevan tomando tu fuego
+var sometido_por := -1
 var congelado := false                ## Lo pone el coro
 
 var _cria := 10.0
 var _tic := 0.0
+var _cuadro := 0
+var _politica := 60.0
 var _hubo_noche := false
 var _noche_bien := true
 var _mat: ShaderMaterial
@@ -55,6 +63,7 @@ var _desde := Vector2.ZERO
 var _cam_f := Vector2.ZERO
 var _cam_va := Vector2.INF            ## A dónde va sola la cámara
 var _cam_t := 0.0
+var _frio := 0.0
 var _quien := {}                      ## id -> Aldeano, para dibujar en orden
 
 
@@ -65,7 +74,7 @@ func _ready() -> void:
 		Especie.fundar_tribu()
 	comarca = Comarca.new(Especie.semilla)
 	Cuerpo.preparar()
-	for n in ["arbol_0", "arbol_1", "arbol_2", "arbol_3", "tocon", "arbusto", "roca_0", "roca_1", "roca_2", "choza", "choza_0", "choza_1", "choza_2", "choza_3", "granero", "huerto_0", "huerto_1", "huerto_2", "taller", "circulo", "torre"]:
+	for n in ["arbol_0", "arbol_1", "arbol_2", "arbol_3", "tocon", "arbusto", "roca_0", "roca_1", "roca_2", "choza", "choza_0", "choza_1", "choza_2", "choza_3", "granero", "huerto_0", "huerto_1", "huerto_2", "taller", "circulo", "torre", "cuartel", "curandero", "choza_4", "choza_5", "choza_6"]:
 		_tex[n] = load("res://arte/aldea/%s.png" % n)
 	if Especie.tribu.is_empty():
 		_fundar()
@@ -115,17 +124,21 @@ func _fundar() -> void:
 	recursos = DatosTribu.RECURSOS_INICIALES.duplicate()
 	for c in DatosTribu.COSTUMBRES:
 		costumbres[c] = 0
-	for k in 4:
+	for k in N:
 		var d: Dictionary = DatosTribu.CLANES[k]
 		# Tu fama de la tierra llega antes que tú
-		clanes.append({"amistad": clampf(d["amistad"] + (Especie.fama() - 0.5) * 24.0, 8.0, 70.0), "gente": d["gente"], "estado": "libre", "visto": false,
-			"guerra": false, "regalo": 0.0, "coro": 0.0, "ataque": randf_range(40.0, 90.0)})
+		clanes.append(_clan_nuevo(k, clampf(d["amistad"] + (Especie.fama() - 0.5) * 24.0, 8.0, 70.0)))
 	for i in DatosTribu.GENTE_INICIAL:
 		_aldeano(comarca.hogar + Vector2.from_angle(TAU * i / 6.0) * 28.0, "libre")
 	for m in Especie.manada:
 		_guardian([int(m["zona"]), int(m["idx"])], comarca.hogar + _azar(40.0))
 	_poblar_clanes()
 	tiempo = 4.0
+
+
+func _clan_nuevo(k: int, amistad: float) -> Dictionary:
+	return {"amistad": amistad, "gente": DatosTribu.CLANES[k]["gente"], "estado": "libre", "visto": false, "guerra": false, "regalo": 0.0, "coro": 0.0,
+		"ataque": randf_range(30.0, 80.0), "nivel": 1, "riqueza": 0.0, "cria": 20.0, "amo": -1, "golpes": 0, "cerco": 0.0}
 
 
 func empacar() -> void:
@@ -135,10 +148,10 @@ func empacar() -> void:
 			g.append([a.oficio, roundf(a.pos.x), roundf(a.pos.y), a.vida / a.vida_max, a.ser[0], a.ser[1]])
 	var e := []
 	for x in edificios:
-		e.append({"tipo": x["tipo"], "x": x["p"].x, "y": x["p"].y, "hecho": x["hecho"], "crece": x.get("crece", 0.0)})
+		e.append({"tipo": x["tipo"], "x": x["p"].x, "y": x["p"].y, "hecho": x["hecho"], "crece": x.get("crece", 0.0), "vida": x["vida"]})
 	Especie.tribu = {"tiempo": tiempo, "dia": dia, "recursos": recursos, "edificios": e, "clanes": clanes, "gente": g, "tradiciones": tradiciones,
 		"costumbres": costumbres, "saber": saber, "consejos": consejos, "animo": animo, "fuego": fuego, "hogueras": hogueras, "mision": mision,
-		"noche_trabajo": trabajar_noche, "completa": completa, "muertos": muertos, "nacidos": nacidos, "vistas": Marshalls.raw_to_base64(comarca.vistas.compress(FileAccess.COMPRESSION_DEFLATE))}
+		"noche_trabajo": trabajar_noche, "version": 2, "liga": liga, "completa": completa, "muertos": muertos, "nacidos": nacidos, "vistas": Marshalls.raw_to_base64(comarca.vistas.compress(FileAccess.COMPRESSION_DEFLATE))}
 
 
 func _desempacar(d: Dictionary) -> void:
@@ -158,19 +171,34 @@ func _desempacar(d: Dictionary) -> void:
 	completa = d["completa"]
 	muertos = int(d["muertos"])
 	nacidos = int(d["nacidos"])
+	liga = d.get("liga", false)
 	clanes = []
-	for c in d["clanes"]:
-		var x: Dictionary = c.duplicate()
-		x["gente"] = int(x["gente"])
+	for k in N:
+		# Las aldeas de la versión 0.4 tenían 4 clanes: los demás llegan como nuevos
+		var x := _clan_nuevo(k, DatosTribu.CLANES[k]["amistad"])
+		if k < d["clanes"].size():
+			x.merge(d["clanes"][k], true)
+		for n in ["gente", "nivel", "amo", "golpes"]:
+			x[n] = int(x[n])
 		x["guerra"] = false
 		clanes.append(x)
+	# Y un mapa más chico: todo se recorre para quedar alrededor del mismo fuego
+	var mueve := Vector2.ZERO if int(d.get("version", 1)) >= 2 else comarca.hogar - Vector2(896, 672)
 	for e in d["edificios"]:
-		_poner_edificio(e["tipo"], Vector2(e["x"], e["y"]), e["hecho"])
+		_poner_edificio(e["tipo"], Vector2(e["x"], e["y"]) + mueve, e["hecho"])
+		edificios[-1]["vida"] = e.get("vida", edificios[-1]["vida"])
 		edificios[-1]["crece"] = e["crece"]
 	for g in d["gente"]:
-		var a: Aldeano = _guardian([int(g[4]), int(g[5])], Vector2(g[1], g[2])) if g[0] == "guardian" else _aldeano(Vector2(g[1], g[2]), g[0], [int(g[4]), int(g[5])])
+		var lug := Vector2(g[1], g[2]) + mueve
+		var a: Aldeano = _guardian([int(g[4]), int(g[5])], lug) if g[0] == "guardian" else _aldeano(lug, g[0], [int(g[4]), int(g[5])])
 		a.vida = a.vida_max * g[3]
-	var v := Marshalls.base64_to_raw(d["vistas"]).decompress(Comarca.COLS * Comarca.FILAS, FileAccess.COMPRESSION_DEFLATE)
+	var v := PackedByteArray()
+	if mueve == Vector2.ZERO:
+		v = Marshalls.base64_to_raw(d["vistas"]).decompress(Comarca.COLS * Comarca.FILAS, FileAccess.COMPRESSION_DEFLATE)
+	else:
+		for k in N:
+			if mio(k):
+				comarca.descubrir(comarca.clanes[k], 150.0)
 	if v.size() == comarca.vistas.size():
 		comarca.vistas = v
 		comarca._sucia = true
@@ -207,34 +235,72 @@ func _fuerzas(a: Aldeano) -> void:
 	var n := Especie.nivel
 	var parte := a.vida / a.vida_max
 	var propio: bool = a.ser[0] < 0
-	a.vida_max = DatosTribu.VIDA * (1.5 if a.oficio in ["guerrero", "guardian"] else 1.0) * (1.0 + 0.25 * trad("pieles")) * (1.0 + (0.08 * (n.call("coraza") + n.call("corazon") + n.call("escamas")) if propio else 0.15))
+	a.vida_max = DatosTribu.VIDA * (1.5 if a.oficio in ["guerrero", "guardian"] else 1.0) * (1.0 + 0.25 * trad("pieles")) * (1.0 + 0.25 * cuantos("cuartel") if a.oficio in ["guerrero", "guardian"] else 1.0) * (1.0 + (0.08 * (n.call("coraza") + n.call("corazon") + n.call("escamas")) if propio else 0.15))
 	a.vida = a.vida_max * parte
-	a.dano = DatosTribu.DANO * (1.7 if a.oficio in ["guerrero", "guardian"] else 0.7) * (1.0 + 0.35 * trad("lanzas")) * (1.0 + (0.09 * (n.call("mandibula") + n.call("garras") + n.call("cuernos") + n.call("espinas")) if propio else 0.2))
+	a.dano = DatosTribu.DANO * (1.7 if a.oficio in ["guerrero", "guardian"] else 0.7) * (1.0 + 0.35 * trad("lanzas")) * (1.0 + 0.25 * cuantos("cuartel") if a.oficio in ["guerrero", "guardian"] else 1.0) * (1.0 + (0.09 * (n.call("mandibula") + n.call("garras") + n.call("cuernos") + n.call("espinas")) if propio else 0.2))
 	a.vel = DatosTribu.PASO * (1.0 + 0.12 * trad("senderos")) * (1.0 + (0.05 * (n.call("patas") + n.call("aletas")) if propio else 0.05)) * (1.1 if a.oficio == "guerrero" else 1.0)
 
 
 func _poblar_clanes() -> void:
-	for k in 4:
-		if clanes[k]["estado"] != "dominado":
-			for i in clanes[k]["gente"]:
-				_vecino(k)
+	for k in N:
+		for i in clanes[k]["gente"]:
+			_vecino(k)
 
 
 func _vecino(k: int) -> Aldeano:
 	var d: Dictionary = DatosTribu.CLANES[k]
 	var s: Dictionary = Datos.FAUNA_TIERRA[d["ser"][0]][d["ser"][1]]
-	var a := Aldeano.new(s["genes"], 3.4 + 0.25 * k, comarca.orilla(comarca.clanes[k] + _azar(60.0)), k + 1, "vecino")
-	a.vida_max = DatosTribu.VIDA * (1.35 + 0.28 * k)
+	var a := Aldeano.new(s["genes"], 3.2 + 0.7 * d["fuerza"], comarca.orilla(comarca.clanes[k] + _azar(60.0)), k + 1, "vecino")
+	_fuerzas_clan(a)
 	a.vida = a.vida_max
-	a.dano = DatosTribu.DANO * (1.1 + 0.25 * k)
 	a.vel = DatosTribu.PASO * 0.9
-	if k >= 2:
+	if d["agresion"] > 0.6:
 		a.cuerpo.herramienta = "lanza"
 	otros.append(a)
 	return a
 
 
+func _fuerzas_clan(a: Aldeano) -> void:
+	var k := a.bando - 1
+	var f: float = DatosTribu.CLANES[k]["fuerza"]
+	var n: int = clanes[k]["nivel"]
+	var parte := a.vida / a.vida_max
+	a.vida_max = DatosTribu.VIDA * 1.0 * f * (1.0 + 0.18 * (n - 1)) + dia * 1.0
+	a.vida = a.vida_max * parte
+	a.dano = DatosTribu.DANO * 1.0 * f * (1.0 + 0.12 * (n - 1))
+
+
 # --- Cuentas ---
+## ¿Ese clan ya es de los tuyos?
+func mio(k: int) -> bool:
+	return clanes[k]["estado"] in ["aliado", "dominado"]
+
+## Los clanes que ese clan tiene sometidos.
+func vasallos(k: int) -> Array:
+	return range(N).filter(func(j): return clanes[j]["estado"] == "vasallo" and clanes[j]["amo"] == k)
+
+## Cuánto pesa un clan en una pelea, con sus vasallos.
+func fuerza_clan(k: int) -> float:
+	var c: Dictionary = clanes[k]
+	var f: float = c["gente"] * DatosTribu.CLANES[k]["fuerza"] * (1.0 + 0.22 * (c["nivel"] - 1))
+	for j in vasallos(k):
+		f += clanes[j]["gente"] * 0.6
+	return f
+
+## Cuánto pesas tú: sirve para compararte con los demás.
+func fuerza_tuya() -> float:
+	var f := 0.0
+	for a in gente:
+		f += (a.vida_max * a.dano) / (DatosTribu.VIDA * DatosTribu.DANO) * (0.55 if a.oficio in ["guerrero", "guardian"] else 0.15)
+	return f + 2.5 * cuantos("torre")
+
+func gente_clan_max(k: int) -> int:
+	return mini(DatosTribu.CLANES[k]["gente"] + 2 * clanes[k]["nivel"] - 1, 17)
+
+## Temporada de frío: los dos últimos días de cada ciclo.
+func es_frio(d := dia) -> bool:
+	return posmod(d - 1, DatosTribu.CICLO_FRIO) >= DatosTribu.CICLO_FRIO - 2
+
 func trad(t: String) -> int:
 	return int(tradiciones.get(t, 0))
 
@@ -256,7 +322,7 @@ func con_oficio(of: String) -> Array:
 func cupo() -> int:
 	var n := DatosTribu.CUPO_INICIAL + 4 * cuantos("choza") + 3 * hogueras
 	for c in clanes:
-		n += {"libre": 0, "aliado": 2, "dominado": 3}[c["estado"]]
+		n += {"aliado": 2, "dominado": 3}.get(c["estado"], 0)
 	return n
 
 func bodega() -> int:
@@ -391,8 +457,15 @@ func _paso(delta: float) -> void:
 	tiempo += delta
 	for a in gente:
 		a.vivir(self, delta)
+	_cuadro += 1
+	var i := 0
 	for a in otros:
-		a.vivir(self, delta)
+		i += 1
+		if a.oficio == "vecino" and not a.rival and not clanes[a.bando - 1]["guerra"] and not en_vista(a.pos, 30.0):
+			if (i + _cuadro) % 5 == 0:                 # Lejos y en paz: se mueve de a saltitos
+				a.vivir(self, delta * 5.0)
+		else:
+			a.vivir(self, delta)
 	gente = gente.filter(_vivo)
 	otros = otros.filter(_vivo)
 	_tic -= delta
@@ -408,7 +481,7 @@ func _vivo(a: Aldeano) -> bool:
 func _medio_segundo(d: float) -> void:
 	noche = smoothstep(DatosTribu.NOCHE_DESDE - 0.06, DatosTribu.NOCHE_DESDE + 0.04, hora()) * (1.0 - smoothstep(0.95, 1.0, hora()))
 	_descubrir()
-	comarca.crecer(tiempo)
+	comarca.crecer(tiempo, es_frio())
 	comarca.refrescar()
 	# Día y noche
 	if es_noche() and not _hubo_noche:
@@ -420,7 +493,7 @@ func _medio_segundo(d: float) -> void:
 		_amanecer()
 	# Comida
 	var n := poblacion()
-	recursos["comida"] -= DatosTribu.COME * n * d
+	recursos["comida"] -= DatosTribu.COME * n * d * (1.2 if es_frio() else 1.0)
 	if recursos["comida"] < 0.0:
 		recursos["comida"] = 0.0
 		hambre += d
@@ -433,7 +506,7 @@ func _medio_segundo(d: float) -> void:
 	else:
 		hambre = maxf(hambre - d * 2.0, 0.0)
 	# Fuego
-	var gasto := (DatosTribu.FUEGO_NOCHE if es_noche() else DatosTribu.FUEGO_DIA) * (1.0 + 0.25 * hogueras) * pow(0.75, trad("cuentos")) * d
+	var gasto := (DatosTribu.FUEGO_NOCHE if es_noche() else DatosTribu.FUEGO_DIA) * (1.0 + 0.25 * hogueras) * pow(0.75, trad("cuentos")) * (2.0 if es_frio() else 1.0) * d
 	if recursos["madera"] >= gasto:
 		recursos["madera"] -= gasto
 		fuego = minf(fuego + 9.0 * d, 100.0)
@@ -441,7 +514,7 @@ func _medio_segundo(d: float) -> void:
 		recursos["madera"] = 0.0
 		fuego = maxf(fuego - 3.2 * d, 0.0)
 	if fuego < 20.0:
-		animo -= 0.7 * d
+		animo -= (0.7 if not es_frio() else 1.6) * d
 		if es_noche():
 			_noche_bien = false
 	# Ánimo: busca un punto según cómo van las cosas
@@ -451,7 +524,7 @@ func _medio_segundo(d: float) -> void:
 	meta_animo -= 14.0 if n > cupo() else 0.0
 	meta_animo -= 10.0 if trabajar_noche and es_noche() else 0.0
 	for c in clanes:
-		meta_animo += {"libre": 0.0, "aliado": 4.0, "dominado": -2.5}[c["estado"]]
+		meta_animo += {"aliado": 3.0, "dominado": -2.5}.get(c["estado"], 0.0)
 	animo = clampf(move_toward(animo, clampf(meta_animo, 5.0, 100.0), 0.5 * d), 0.0, 100.0)
 	_aprender(cantores * 0.030 * d)
 	# Crías
@@ -466,7 +539,7 @@ func _medio_segundo(d: float) -> void:
 		if e["hecho"] < 1.0:
 			continue
 		if e["tipo"] == "huerto":
-			e["crece"] = minf(e["crece"] + d / 30.0 * (1.0 + 0.4 * trad("riego")), 1.0)
+			e["crece"] = minf(e["crece"] + d / (30.0 if not es_frio() else 66.0) * (1.0 + 0.4 * trad("riego")), 1.0)
 		elif e["tipo"] == "torre":
 			e["espera"] = e.get("espera", 0.0) - d
 			if e["espera"] <= 0.0:
@@ -475,9 +548,13 @@ func _medio_segundo(d: float) -> void:
 					e["espera"] = 1.5
 					_tiro(e["p"] - Vector2(0, 30), x.pos, Color("ffe08a"))
 					_herir(x, 7.0 * (1.0 + 0.4 * trad("vigias")), null)
+	var cura := 1.3 * (1.0 + 2.2 * cuantos("curandero"))
 	for a in gente:
 		if a.vida < a.vida_max and a.pos.distance_to(comarca.hogar) < 60.0 and fuego > 10.0:
-			a.vida = minf(a.vida + 1.4 * d, a.vida_max)
+			a.vida = minf(a.vida + cura * d, a.vida_max)
+	for e in edificios:
+		e["vida"] = minf(e["vida"] + 0.5 * d, vida_edificio(e["tipo"]))
+	_defender_hogar(d)
 	_clanes(d)
 	if otros.filter(func(a): return a.oficio == "presa").size() < 9 and randf() < 0.06:
 		_nueva_presa()
@@ -491,7 +568,7 @@ func _medio_segundo(d: float) -> void:
 
 func _caer_noche() -> void:
 	Sonido.tocar("alarma", 0.8)
-	var n := clampi(1 + int(dia * 0.5), 1, 7)
+	var n := clampi(1 + int(dia * 0.65), 1, 9)
 	for i in n:
 		var p := Vector2.INF
 		for k in 20:
@@ -524,20 +601,32 @@ func _amanecer() -> void:
 	for a in otros:
 		if a.oficio == "fiera" and a.pos.distance_to(comarca.hogar) > territorio() + 30.0:
 			a.muerto = true
-	for k in 4:
+	for k in N:
 		var c: Dictionary = clanes[k]
 		var d: Dictionary = DatosTribu.CLANES[k]
-		if c["estado"] == "libre":
-			if c["gente"] < d["gente"] + mini(dia / 3, 4):
-				c["gente"] += 1
-				_vecino(k)
-			c["amistad"] = move_toward(c["amistad"], d["amistad"], 2.0)
+		if not mio(k):
+			c["amistad"] = move_toward(c["amistad"], d["amistad"] - (10.0 if liga else 0.0), 3.0)
+			if c["estado"] == "vasallo" and randf() < DatosTribu.REBELION:
+				c["estado"] = "libre"
+				c["amo"] = -1
+				if c["visto"]:
+					panel.avisar("El %s se liberó de su amo" % d["nombre"], 4.0)
 		else:
-			var q := 14 if c["estado"] == "aliado" else 9
-			guardar_recurso(d["da"], q)
+			guardar_recurso(d["da"], (9 if c["estado"] == "aliado" else 7) + 2 * c["nivel"])
 			if c["estado"] == "dominado" and animo < 34.0 and randf() < 0.3:
 				_rebelion(k)
-	panel.avisar("Día %d" % dia + (": los clanes trajeron regalos" if clanes.any(func(c): return c["estado"] != "libre") else ""), 3.5)
+	for a in otros:
+		if a.oficio == "vecino":
+			_fuerzas_clan(a)
+	var nota := ": los clanes trajeron regalos" if ganados() > 0 else ""
+	if es_frio() and not es_frio(dia - 1):
+		nota = ": llegó el frío. No hay bayas y el fuego gasta el doble"
+	elif es_frio(dia + 1) and not es_frio():
+		nota = ": mañana llega el frío. Guarda comida y madera"
+	elif not es_frio() and es_frio(dia - 1):
+		nota = ": se fue el frío"
+	panel.avisar("Día %d" % dia + nota, 5.0 if nota.length() > 34 else 3.5)
+	Especie.respaldar_tribu()
 	Especie.guardar()
 
 
@@ -618,9 +707,59 @@ func lugar_de_canto() -> Vector2:
 
 # --- Edificios ---
 func _poner_edificio(t: String, p: Vector2, hecho := 0.0) -> void:
-	edificios.append({"tipo": t, "p": p, "hecho": hecho, "manos": 0, "crece": 0.0, "espera": 0.0})
+	edificios.append({"tipo": t, "p": p, "hecho": hecho, "manos": 0, "crece": 0.0, "espera": 0.0, "vida": vida_edificio(t)})
+	for n in comarca.nodos:                       # Despeja el terreno
+		if absf(n["p"].x - p.x) < 26.0 and absf(n["p"].y - p.y) < 22.0:
+			n["n"] = 0
+			n["regresa"] = 1e12
 	for dx in [-8, 8]:
 		comarca.estorbo(p + Vector2(dx, 0), 5.0)
+
+
+static func vida_edificio(t: String) -> float:
+	return DatosTribu.VIDA_EDIFICIO.get(t, 75.0)
+
+
+## Un saqueador golpea un edificio.
+func golpear_edificio(a: Aldeano, e: Dictionary) -> void:
+	e["vida"] -= a.dano * randf_range(0.8, 1.2)
+	e["golpe"] = tiempo + 0.15
+	if en_vista(e["p"]):
+		for i in 3:
+			_chispa(e["p"] + _azar(12.0), _azar(34.0), Color("ffb35a"), 0.5)
+		if velocidad_juego == 1:
+			Sonido.tocar("golpe", randf_range(1.2, 1.4))
+	if e["vida"] <= 0.0 and edificios.has(e):
+		for i in 22:
+			_chispa(e["p"] + _azar(16.0), _azar(60.0), Color("ff8f4a") if i % 2 else Color("4a3040"), 1.2)
+		_quitar_edificio(e)
+		animo = maxf(animo - 5.0, 0.0)
+		Sonido.tocar("muerte", 0.8)
+		Especie.vibrar(90)
+		panel.avisar("Destruyeron: " + DatosTribu.EDIFICIOS[e["tipo"]]["nombre"], 4.0)
+
+
+## Si los atacantes llegan al fuego y nadie lo defiende, lo toman y pierdes.
+func _defender_hogar(d: float) -> void:
+	var malos := 0
+	var de := -1
+	for a in otros:
+		if a.oficio == "saqueador" and not a.muerto and a.botin <= 0.0 and a.pos.distance_to(comarca.hogar) < 62.0:
+			malos += 1
+			de = a.bando - 1
+	var buenos := 0
+	for a in gente:
+		if a.oficio in ["guerrero", "guardian"] and not a.muerto and a.pos.distance_to(comarca.hogar) < 120.0:
+			buenos += 1
+	if malos >= 2 and buenos == 0:
+		toma += d
+		if toma >= DatosTribu.TOMA_HOGAR and viva:
+			sometido_por = de
+			viva = false
+			congelado = true
+			murio.emit()
+	else:
+		toma = maxf(toma - d * 2.0, 0.0)
 
 
 func se_puede(t: String, p: Vector2) -> bool:
@@ -653,12 +792,6 @@ func construir(t: String, p: Vector2) -> bool:
 	else:
 		if not se_puede(t, p):
 			return false
-		for n in comarca.nodos:                   # Despeja el terreno
-			if absf(n["p"].x - p.x) < 24.0 and absf(n["p"].y - p.y) < 20.0:
-				if n["tipo"] == "arbol" and n["n"] > 0:
-					guardar_recurso("madera", 3)
-				n["n"] = 0
-				n["regresa"] = 1e12
 		_poner_edificio(t, p.round())
 		Sonido.tocar("construir")
 	recursos["madera"] -= c["madera"]
@@ -670,15 +803,24 @@ func derribar(e: Dictionary) -> void:
 	var c := costo(e["tipo"])
 	guardar_recurso("madera", c["madera"] * 0.5)
 	guardar_recurso("piedra", c["piedra"] * 0.5)
+	_quitar_edificio(e)
+	Sonido.tocar("golpe", 0.8)
+
+
+func _quitar_edificio(e: Dictionary) -> void:
 	for a in gente:
-		if a.obra == e or a.nodo == e:
+		if (a.obra != null and is_same(a.obra, e)) or (a.nodo != null and is_same(a.nodo, e)):
 			a.obra = null
 			a.nodo = null
 			a.tarea = ""
 	for dx in [-8, 8]:
 		comarca.estorbo(e["p"] + Vector2(dx, 0), 1.0)
-	edificios.erase(e)
-	Sonido.tocar("golpe", 0.8)
+	for i in edificios.size():
+		if is_same(edificios[i], e):
+			edificios.remove_at(i)
+			break
+	for a in gente:
+		_fuerzas(a)
 
 
 ## Obra que le toca a este aldeano. Primero van los libres; si no hay, ayudan los demás.
@@ -707,6 +849,8 @@ func avanzar_obra(e: Dictionary, delta: float) -> void:
 	if e["hecho"] >= 1.0:
 		e["hecho"] = 1.0
 		anotar("obra", 5.0)
+		for a in gente:
+			_fuerzas(a)
 		Sonido.tocar("construir", 1.25)
 		letrero(DatosTribu.EDIFICIOS[e["tipo"]]["nombre"], e["p"] - Vector2(0, 26), Color("ffd98a"))
 		for i in 16:
@@ -717,7 +861,7 @@ func avanzar_obra(e: Dictionary, delta: float) -> void:
 ## El enemigo más cercano para alguien de ese bando.
 func enemigo_cerca(p: Vector2, hasta: float, bando: int) -> Aldeano:
 	var mejor: Aldeano = null
-	if bando == 0:
+	if bando == 0 or mio(bando - 1):           # Tu gente y la de tus aliados
 		for a in otros:
 			if not a.muerto and (a.oficio == "fiera" or a.oficio == "saqueador" or (a.oficio == "vecino" and clanes[a.bando - 1]["guerra"])):
 				var d := a.pos.distance_to(p)
@@ -727,6 +871,12 @@ func enemigo_cerca(p: Vector2, hasta: float, bando: int) -> Aldeano:
 	else:
 		for a in gente:
 			if not a.muerto:
+				var d := a.pos.distance_to(p)
+				if d < hasta:
+					hasta = d
+					mejor = a
+		for a in otros:
+			if a.oficio == "vecino" and not a.muerto and mio(a.bando - 1):
 				var d := a.pos.distance_to(p)
 				if d < hasta:
 					hasta = d
@@ -793,7 +943,7 @@ func _caer(b: Aldeano, a: Aldeano) -> void:
 		anotar("guerra", 2.2)
 		if b.oficio == "fiera":
 			guardar_recurso("comida", 5)
-		if b.bando in [1, 2, 3, 4]:
+		if b.bando >= 1 and b.bando <= N:
 			var k := b.bando - 1
 			clanes[k]["gente"] = maxi(clanes[k]["gente"] - 1, 0)
 			if b.oficio == "saqueador" and not otros.any(func(x): return x.oficio == "saqueador" and x.bando == b.bando and not x.muerto):
@@ -851,28 +1001,46 @@ func volvio_saqueador(a: Aldeano) -> void:
 
 # ==================== Clanes ====================
 func _clanes(d: float) -> void:
-	for k in 4:
+	for k in N:
 		var c: Dictionary = clanes[k]
+		var dt: Dictionary = DatosTribu.CLANES[k]
 		c["regalo"] = maxf(c["regalo"] - d, 0.0)
 		c["coro"] = maxf(c["coro"] - d, 0.0)
 		if not c["visto"] and comarca.descubierto(comarca.clanes[k]):
 			c["visto"] = true
 			_aprender(6.0)
 			Sonido.tocar("unirse")
-			panel.avisar("Encontraste al " + DatosTribu.CLANES[k]["nombre"], 4.0)
-		if c["estado"] != "libre":
+			panel.avisar("Encontraste al " + dt["nombre"], 4.0)
+		_prosperar(k, d * (1.0 if not mio(k) else 0.6))
+		if mio(k):
+			_cercar(k, d)
 			continue
 		if c["guerra"] and envio == Vector2.INF and not gente.any(func(a): return a.pos.distance_to(comarca.clanes[k]) < 150.0):
 			c["guerra"] = false
-		if c["amistad"] < DatosTribu.HOSTIL and dia >= DatosTribu.INCURSION_DESDE:
-			c["ataque"] -= d
+		# Atacan los hostiles, y también los que ya someten a otros y quieren más
+		var ambicion: bool = c["estado"] == "libre" and vasallos(k).size() >= 2 and c["amistad"] < 72.0
+		if c["estado"] == "libre" and (c["amistad"] < DatosTribu.HOSTIL or ambicion) and dia >= DatosTribu.INCURSION_DESDE:
+			c["ataque"] -= d * (1.35 if liga else 1.0) * (1.0 + 0.08 * (c["nivel"] - 1))
 			if c["ataque"] <= 0.0:
 				c["ataque"] = randf_range(DatosTribu.CADA_INCURSION[0], DatosTribu.CADA_INCURSION[1])
 				incursion(k)
+	_politica -= d
+	if _politica <= 0.0:
+		_politica = DatosTribu.CADA_POLITICA * randf_range(0.8, 1.2)
+		if dia >= 3:
+			_intriga()
+	if not liga and ganados() >= DatosTribu.LIGA_DESDE:
+		liga = true
+		for k in N:
+			if not mio(k):
+				clanes[k]["amistad"] = maxf(clanes[k]["amistad"] - 12.0, 0.0)
+				clanes[k]["ataque"] = minf(clanes[k]["ataque"], randf_range(20.0, 45.0))
+		Sonido.tocar("tambor_guerra")
+		panel.avisar("Los clanes libres te temen: hicieron una liga contra ti", 6.0)
 	# Tomar un clan: sus fuegos se apagan si nadie los defiende
 	var tomando := -1
-	for k in 4:
-		if clanes[k]["estado"] == "libre" and clanes[k]["guerra"]:
+	for k in N:
+		if not mio(k) and clanes[k]["guerra"]:
 			var mios := gente.filter(func(a): return a.oficio == "guerrero" and a.pos.distance_to(comarca.clanes[k]) < 60.0).size()
 			var suyos := otros.filter(func(a): return a.bando == k + 1 and a.oficio == "vecino" and a.pos.distance_to(comarca.clanes[k]) < 110.0).size()
 			if mios > 0 and suyos == 0:
@@ -888,22 +1056,143 @@ func _clanes(d: float) -> void:
 			_dominar(tomando)
 
 
-func incursion(k: int) -> void:
-	var n := clampi(1 + int(dia * 0.5) + int(k >= 2), 1, 7)
-	var l := otros.filter(func(a): return a.bando == k + 1 and a.oficio == "vecino")
-	n = mini(n, l.size() - 2)
-	if n <= 0:
+## Un clan junta riqueza, crece de nivel y tiene crías, igual que tú.
+func _prosperar(k: int, d: float) -> void:
+	var c: Dictionary = clanes[k]
+	var r: float = DatosTribu.CLANES[k]["ritmo"] * (0.6 if es_frio() else 1.0)
+	c["riqueza"] += d * r * (0.35 + 0.055 * c["gente"] + 0.12 * vasallos(k).size())
+	if c["nivel"] < DatosTribu.NIVEL_CLAN_MAX and c["riqueza"] >= 125.0 * pow(1.22, c["nivel"] - 1):
+		c["riqueza"] = 0.0
+		c["nivel"] += 1
+		for a in otros:
+			if a.bando == k + 1:
+				_fuerzas_clan(a)
+		if c["visto"] and en_vista(comarca.clanes[k], 60.0):
+			letrero("Creció a nivel %d" % c["nivel"], comarca.clanes[k] - Vector2(0, 44), DatosTribu.CLANES[k]["color"])
+	c["cria"] -= d * r
+	if c["cria"] <= 0.0:
+		c["cria"] = 24.0
+		if c["gente"] < gente_clan_max(k):
+			c["gente"] += 1
+			_vecino(k)
+
+
+## Los clanes fuertes someten a los débiles. Si uno junta demasiados, se vuelve tu gran rival.
+func _intriga() -> void:
+	var l := range(N).filter(func(k): return clanes[k]["estado"] == "libre" and randf() < DatosTribu.CLANES[k]["agresion"])
+	if l.is_empty():
 		return
-	for i in n:
+	l.sort_custom(func(a, b): return fuerza_clan(a) > fuerza_clan(b))
+	var k: int = l[0] if randf() < 0.6 else l.pick_random()
+	var presas := range(N).filter(func(j): return j != k and not mio(j) and clanes[j]["amo"] != k)
+	if presas.is_empty():
+		return
+	var j := -1
+	var mejor := 1e9
+	for x in presas:
+		var f := fuerza_clan(x) * (0.7 + comarca.clanes[x].distance_to(comarca.clanes[k]) / 1400.0)
+		if f < mejor:
+			mejor = f
+			j = x
+	var a := fuerza_clan(k) * randf_range(0.75, 1.25)
+	var b := fuerza_clan(j) * randf_range(0.8, 1.2)
+	if a > b:
+		clanes[j]["golpes"] += 1
+		_perder_gente(j, 2)
+		if clanes[j]["golpes"] >= 2:
+			_someter(j, k)
+	else:
+		_perder_gente(k, 1)
+
+
+func _perder_gente(k: int, n: int) -> void:
+	for a in otros:
+		if n <= 0 or clanes[k]["gente"] <= 3:
+			return
+		if a.bando == k + 1 and a.oficio == "vecino" and not a.muerto and not en_vista(a.pos):
+			a.muerto = true
+			clanes[k]["gente"] -= 1
+			n -= 1
+
+
+func _someter(j: int, k: int) -> void:
+	for x in vasallos(j):                      # Sus vasallos cambian de amo
+		clanes[x]["amo"] = k
+	clanes[j]["estado"] = "vasallo"
+	clanes[j]["amo"] = k
+	clanes[j]["golpes"] = 0
+	clanes[j]["guerra"] = false
+	var n := vasallos(k).size()
+	var t := "Rumor: el %s sometió al %s" % [DatosTribu.CLANES[k]["nombre"], DatosTribu.CLANES[j]["nombre"]]
+	if n >= 2:
+		t = "¡El %s ya domina %d clanes y te tiene en la mira!" % [DatosTribu.CLANES[k]["nombre"], n]
+		Sonido.tocar("tambor_guerra")
+	panel.avisar(t, 5.5)
+
+
+## Enemigos junto al fuego de un aliado: si nadie los saca, lo pierdes.
+func _cercar(k: int, d: float) -> void:
+	var c: Dictionary = clanes[k]
+	var malos := otros.filter(func(a): return a.oficio == "saqueador" and a.destino == k and not a.muerto and a.pos.distance_to(comarca.clanes[k]) < 50.0)
+	if malos.is_empty():
+		c["cerco"] = maxf(c["cerco"] - d, 0.0)
+		return
+	c["cerco"] += d
+	if c["cerco"] >= DatosTribu.TOMA_ALIADO:
+		c["cerco"] = 0.0
+		var amo: int = malos[0].bando - 1
+		c["estado"] = "libre"
+		c["amistad"] = 46.0
+		if c["gente"] <= 0:
+			c["gente"] = 3
+			for i in 3:
+				_vecino(k)
+		for a in malos:
+			a.botin = 1.0
+		_someter(k, amo)
+		animo = maxf(animo - 10.0, 0.0)
+		panel.avisar("Perdiste al %s: lo tomó el %s" % [DatosTribu.CLANES[k]["nombre"], DatosTribu.CLANES[amo]["nombre"]], 6.0)
+
+
+func incursion(k: int) -> void:
+	var c: Dictionary = clanes[k]
+	var van := _juntar_saqueo(k, clampi(roundi(0.3 + 0.75 * c["nivel"] + 0.24 * dia), 1, 13))
+	for j in vasallos(k):
+		if van.size() < DatosTribu.MAX_INCURSION:
+			van += _juntar_saqueo(j, 1 + int(clanes[j]["nivel"] / 3.0))
+	if van.is_empty():
+		return
+	# A veces van contra uno de tus aliados
+	var blancos := range(N).filter(func(j): return mio(j))
+	var contra := -1
+	if not blancos.is_empty() and randf() < 0.4:
+		blancos.sort_custom(func(a, b): return comarca.clanes[a].distance_to(comarca.clanes[k]) < comarca.clanes[b].distance_to(comarca.clanes[k]))
+		contra = blancos[0]
+	for a in van:
+		a.destino = contra
+	Sonido.tocar("tambor_guerra")
+	Especie.vibrar(120)
+	if contra < 0:
+		panel.avisar("¡Viene el %s! Son %d" % [DatosTribu.CLANES[k]["nombre"], van.size()], 5.0)
+	else:
+		panel.avisar("¡El %s va contra el %s! Mándales ayuda" % [DatosTribu.CLANES[k]["nombre"], DatosTribu.CLANES[contra]["nombre"]], 6.0)
+
+
+func _juntar_saqueo(k: int, n: int) -> Array:
+	var l := otros.filter(func(a): return a.bando == k + 1 and a.oficio == "vecino" and not a.muerto)
+	var van := []
+	for i in mini(n, l.size() - 2):
 		l[i].oficio = "saqueador"
 		l[i].tarea = ""
 		l[i].botin = 0.0
-		l[i].vida_max = DatosTribu.VIDA * (1.0 + 0.2 * k) + dia * 2.0
+		l[i].destino = -1
+		l[i].furia = 0.0
+		l[i].pensar = 0.0
+		_fuerzas_clan(l[i])
 		l[i].vida = l[i].vida_max
 		l[i].cuerpo.herramienta = "lanza"
-	Sonido.tocar("tambor_guerra")
-	Especie.vibrar(120)
-	panel.avisar("¡Viene el %s! Son %d" % [DatosTribu.CLANES[k]["nombre"], n], 5.0)
+		van.append(l[i])
+	return van
 
 
 func _incursion_vencida(k: int) -> void:
@@ -916,8 +1205,12 @@ func _incursion_vencida(k: int) -> void:
 
 func ganar_amistad(k: int, n: float) -> void:
 	var c: Dictionary = clanes[k]
-	if c["estado"] != "libre":
+	if mio(k):
 		return
+	if n > 0.0:                                # Los clanes grandes son más orgullosos
+		n /= 1.0 + 0.09 * (c["nivel"] - 1)
+		if liga:
+			n *= DatosTribu.AMISTAD_LIGA
 	c["amistad"] = clampf(c["amistad"] + n, 0.0, 100.0)
 	if en_vista(comarca.clanes[k], 60.0):
 		letrero("%+d amistad" % roundi(n), comarca.clanes[k] - Vector2(0, 34), Color("ffa8e0") if n > 0.0 else Color("ff8f9c"))
@@ -927,7 +1220,7 @@ func ganar_amistad(k: int, n: float) -> void:
 
 func regalar(k: int) -> bool:
 	var c: Dictionary = clanes[k]
-	if c["regalo"] > 0.0 or recursos["comida"] < DatosTribu.REGALO or c["estado"] != "libre":
+	if c["regalo"] > 0.0 or recursos["comida"] < DatosTribu.REGALO or mio(k):
 		return false
 	recursos["comida"] -= DatosTribu.REGALO
 	c["regalo"] = DatosTribu.ESPERA_REGALO
@@ -940,7 +1233,7 @@ func regalar(k: int) -> bool:
 
 
 func visitar(k: int) -> bool:
-	if con_oficio("cantor").is_empty() or clanes[k]["coro"] > 0.0 or clanes[k]["estado"] != "libre":
+	if con_oficio("cantor").is_empty() or clanes[k]["coro"] > 0.0 or mio(k):
 		return false
 	visita = k
 	for a in con_oficio("cantor"):
@@ -952,7 +1245,7 @@ func _visitas() -> void:
 	if visita < 0:
 		return
 	var l := con_oficio("cantor")
-	if l.is_empty() or clanes[visita]["estado"] != "libre":
+	if l.is_empty() or mio(visita):
 		visita = -1
 		return
 	var cerca := l.filter(func(a): return a.pos.distance_to(comarca.clanes[visita]) < 44.0).size()
@@ -988,7 +1281,7 @@ func fin_coro(puntos: float) -> float:
 
 
 func atacar(k: int) -> bool:
-	if con_oficio("guerrero").is_empty() or clanes[k]["estado"] != "libre":
+	if con_oficio("guerrero").is_empty() or mio(k):
 		return false
 	clanes[k]["guerra"] = true
 	clanes[k]["amistad"] = maxf(clanes[k]["amistad"] - 30.0, 0.0)
@@ -999,7 +1292,9 @@ func atacar(k: int) -> bool:
 
 func _aliar(k: int) -> void:
 	var c: Dictionary = clanes[k]
+	_soltar_vasallos(k)
 	c["estado"] = "aliado"
+	c["amo"] = -1
 	c["guerra"] = false
 	for i in 2:                                # Dos de los suyos se mudan a cuidarte
 		var g := _guardian(DatosTribu.CLANES[k]["ser"], comarca.clanes[k] + _azar(20.0))
@@ -1013,32 +1308,42 @@ func _aliar(k: int) -> void:
 
 func _dominar(k: int) -> void:
 	var c: Dictionary = clanes[k]
+	_soltar_vasallos(k)
 	c["estado"] = "dominado"
+	c["amo"] = -1
 	c["guerra"] = false
-	c["gente"] = 0
 	envio = Vector2.INF
 	for a in otros:
 		if a.bando == k + 1:
 			a.muerto = true
+	c["gente"] = 4                             # Los que quedan defienden su fuego para ti
+	for i in 4:
+		_vecino(k)
 	for i in 3:
 		_aldeano(comarca.orilla(comarca.clanes[k] + _azar(20.0)), "libre", DatosTribu.CLANES[k]["ser"])
 	guardar_recurso("comida", 30)
 	guardar_recurso("madera", 30)
 	guardar_recurso("piedra", 20)
 	animo = maxf(animo - 8.0, 0.0)
-	for j in 4:                                # Los demás se enteran
+	for j in N:                                # Los demás se enteran: te odian más, pero lo piensan dos veces
+		clanes[j]["ataque"] += 75.0
 		if j != k:
 			ganar_amistad(j, -14.0 if DatosTribu.CLANES[j]["gusta"] != "fuerza" else 8.0)
 	_unido(k, "El %s quedó bajo tu mando" % DatosTribu.CLANES[k]["nombre"])
 
 
+## Al caer un amo, los suyos quedan libres y agradecidos.
+func _soltar_vasallos(k: int) -> void:
+	for j in vasallos(k):
+		clanes[j]["estado"] = "libre"
+		clanes[j]["amo"] = -1
+		clanes[j]["amistad"] = minf(clanes[j]["amistad"] + 24.0, 92.0)
+
+
 func _rebelion(k: int) -> void:
 	clanes[k]["estado"] = "libre"
 	clanes[k]["amistad"] = 8.0
-	clanes[k]["gente"] = DatosTribu.CLANES[k]["gente"]
 	clanes[k]["ataque"] = 30.0
-	for i in clanes[k]["gente"]:
-		_vecino(k)
 	panel.avisar("¡El %s se rebeló! Tu gente está descontenta" % DatosTribu.CLANES[k]["nombre"], 6.0)
 	Sonido.tocar("tambor_guerra")
 
@@ -1054,7 +1359,7 @@ func _unido(k: int, t: String) -> void:
 
 
 func ganados() -> int:
-	return clanes.filter(func(c): return c["estado"] != "libre").size()
+	return clanes.filter(func(c): return c["estado"] in ["aliado", "dominado"]).size()
 
 
 # ==================== Órdenes ====================
@@ -1102,7 +1407,7 @@ func _descubrir() -> void:
 
 
 func _misiones() -> void:
-	if ganados() >= 4 and not completa:
+	if ganados() >= DatosTribu.META_CLANES and not completa:
 		completa = true
 		mision = DatosTribu.MISIONES.size()
 		Especie.tribu_completa = true
@@ -1119,7 +1424,7 @@ func _misiones() -> void:
 		"noche": lista_m = dia >= 2 and not es_noche()
 		"guerreros": lista_m = con_oficio("guerrero").size() >= 2
 		"explorar": lista_m = clanes.any(func(c): return c["visto"])
-		"cantores": lista_m = ganados() >= 1 or con_oficio("cantor").size() >= 2 and clanes.any(func(c): return c["coro"] > 0.0 or c["estado"] != "libre")
+		"cantores": lista_m = ganados() >= 1 or con_oficio("cantor").size() >= 2 and clanes.any(func(c): return c["coro"] > 0.0 or c["estado"] in ["aliado", "dominado"])
 		"clan1": lista_m = ganados() >= 1
 		"clan4": return
 	if lista_m:
@@ -1129,11 +1434,15 @@ func _misiones() -> void:
 		mision_nueva.emit()
 
 
-func renacer() -> void:
-	# La tribu se perdió: vuelve al último amanecer guardado
+## La tribu se perdió: vuelve a un amanecer guardado. 0 es el último; 2, dos días antes.
+func renacer(atras := 0) -> void:
 	get_tree().paused = false
 	Especie.empacar = Callable()
 	Especie.cargar()
+	if not Especie.tribu_dias.is_empty():
+		var i := maxi(Especie.tribu_dias.size() - 1 - atras, 0)
+		Especie.tribu = Especie.tribu_dias[i].duplicate(true)
+		Especie.tribu_dias.resize(i + 1)
 	get_tree().change_scene_to_file("res://escenas/aldea.tscn")
 
 
@@ -1152,16 +1461,18 @@ func _camara(delta: float) -> void:
 	_mat.set_shader_parameter("tam", vista)
 	_mat.set_shader_parameter("tiempo", tiempo)
 	_mat.set_shader_parameter("noche", noche)
+	_frio = move_toward(_frio, 1.0 if es_frio() else 0.0, 0.004)
+	_mat.set_shader_parameter("frio", _frio)
 	_mat.set_shader_parameter("territorio", Vector4(comarca.hogar.x, comarca.hogar.y, territorio(), 1.0 if modo == "construir" else 0.0))
 	var l := PackedVector4Array()
 	l.append(Vector4(comarca.hogar.x, comarca.hogar.y, radio_luz() + 4.0 * sin(tiempo * 6.0) * noche, 1.0 if fuego > 5.0 else 0.0))
-	for k in 4:
+	for k in N:
 		var c := comarca.clanes[k]
 		l.append(Vector4(c.x, c.y, 62.0 + 2.0 * sin(tiempo * 5.0 + k), 0.9 if clanes[k]["estado"] != "dominado" else 0.4))
 	for e in edificios:
-		if l.size() < 15 and e["hecho"] >= 1.0 and e["tipo"] in ["torre", "circulo", "taller"]:
+		if l.size() < 23 and e["hecho"] >= 1.0 and e["tipo"] in ["torre", "circulo", "taller"]:
 			l.append(Vector4(e["p"].x, e["p"].y, 44.0, 0.75))
-	while l.size() < 16:
+	while l.size() < 24:
 		l.append(Vector4.ZERO)
 	_mat.set_shader_parameter("luces", l)
 
@@ -1202,7 +1513,7 @@ func _tocar(p: Vector2) -> void:
 		Sonido.tocar("toque")
 		panel.avisar("Van para allá. Toca Regresar para llamarlos", 3.0)
 		return
-	for k in 4:
+	for k in N:
 		if clanes[k]["visto"] and p.distance_to(comarca.clanes[k]) < 46.0:
 			toque.emit({"clan": k})
 			return
@@ -1271,11 +1582,11 @@ func _dibujar() -> void:
 			orden.append([a.pos.y, n])
 			_quien[n] = a
 			n += 1
-	for k in 4:
+	for k in N:
 		var c := comarca.clanes[k]
 		if r.grow(60.0).has_point(c) and comarca.descubierto(c):
-			for j in 4:
-				orden.append([c.y + [-30.0, -14.0, 22.0, 30.0][j] + 9.0, n])
+			for j in mini(2 + clanes[k]["nivel"], 8):
+				orden.append([c.y + CHOZAS[j].y + 9.0, n])
 				_quien[n] = {"clan": k, "j": j}
 				n += 1
 			orden.append([c.y, n])
@@ -1341,7 +1652,11 @@ func _dibujar_edificio(ci: CanvasItem, e: Dictionary) -> void:
 	var q := _esquina(tipo, p, t)
 	var c := _color_en(p)
 	if e["hecho"] >= 1.0:
-		ci.draw_texture(t, q, c)
+		ci.draw_texture(t, q, c if e.get("golpe", 0.0) < tiempo else Color(2.0, 1.4, 1.2))
+		if e["vida"] < vida_edificio(tipo) * 0.97:
+			var b := (p + Vector2(-10, 12)).round()
+			ci.draw_rect(Rect2(b - Vector2.ONE, Vector2(22, 4)), Color("0a0c18"))
+			ci.draw_rect(Rect2(b, Vector2(roundf(20.0 * e["vida"] / vida_edificio(tipo)), 2)), Color("ffb35a"))
 		return
 	# En obra: se levanta desde abajo entre postes
 	var s := t.get_size()
@@ -1355,11 +1670,18 @@ func _dibujar_edificio(ci: CanvasItem, e: Dictionary) -> void:
 
 
 func _dibujar_choza_clan(ci: CanvasItem, k: int, j: int) -> void:
-	var p: Vector2 = comarca.clanes[k] + [Vector2(-34, -30), Vector2(36, -14), Vector2(-40, 22), Vector2(30, 30)][j]
+	var p: Vector2 = comarca.clanes[k] + CHOZAS[j]
 	var c := _color_en(p)
 	if clanes[k]["estado"] == "dominado":
 		c = c.darkened(0.45)
-	ci.draw_texture(_tex["choza_%d" % k], (p - Vector2(18, 24)).round(), c)
+	if j == 5 or j == 7:                       # Los clanes grandes también ponen torres
+		ci.draw_texture(_tex["torre"], (p - Vector2(12, 36)).round(), c)
+	else:
+		ci.draw_texture(_tex["choza_%d" % k], (p - Vector2(18, 24)).round(), c)
+	if j == 0 and clanes[k]["estado"] == "vasallo":    # Bandera de su amo
+		var q := (p + Vector2(0, -38)).round()
+		ci.draw_rect(Rect2(q, Vector2(1, 14)), Color("e8d2b0"))
+		ci.draw_rect(Rect2(q + Vector2(1, 0), Vector2(9, 6)), DatosTribu.CLANES[clanes[k]["amo"]]["color"])
 
 
 func _dibujar_fuego(ci: CanvasItem, k: int) -> void:
@@ -1398,7 +1720,7 @@ func _dibujar_brillo() -> void:
 	var f := lerpf(0.10, 0.5, noche)
 	if fuego > 5.0:
 		Cuerpo.halo(ci, comarca.hogar - Vector2(0, 4), 52.0 if hogueras < 2 else 76.0, Color(1.0, 0.62, 0.28, f + 0.05 * sin(tiempo * 8.0)))
-	for k in 4:
+	for k in N:
 		if clanes[k]["visto"] and clanes[k]["estado"] != "dominado" and en_vista(comarca.clanes[k], 60.0):
 			Cuerpo.halo(ci, comarca.clanes[k] - Vector2(0, 4), 36.0, Color(DatosTribu.CLANES[k]["color"], f))
 	if noche > 0.1:
@@ -1439,16 +1761,24 @@ func _dibujar_frente() -> void:
 					ci.draw_rect(Rect2(p + Vector2(-2 + y, y - 3), Vector2(5 - y * 2, 1)), Color("ff5a5a"))
 				if a.vida < a.vida_max:
 					_barrita(ci, a, Color("ff5a5a"))
-	for k in 4:
+	for k in N:
 		if clanes[k]["visto"] and en_vista(comarca.clanes[k], 30.0):
 			var p := (comarca.clanes[k] + Vector2(-22, 16)).round()
 			var d: Dictionary = DatosTribu.CLANES[k]
-			Interfaz.texto(ci, comarca.clanes[k] + Vector2(0, 58), d["nombre"], d["color"], HORIZONTAL_ALIGNMENT_CENTER)
-			if clanes[k]["estado"] == "libre":
+			Interfaz.texto(ci, comarca.clanes[k] + Vector2(0, 72), "%s · nivel %d" % [d["nombre"], clanes[k]["nivel"]], d["color"], HORIZONTAL_ALIGNMENT_CENTER)
+			if clanes[k]["cerco"] > 0.0:
+				Interfaz.texto(ci, comarca.clanes[k] - Vector2(0, 30), "¡Lo están tomando! %d" % ceili(DatosTribu.TOMA_ALIADO - clanes[k]["cerco"]), Color("ff8f9c"), HORIZONTAL_ALIGNMENT_CENTER)
+			if not mio(k):
 				ci.draw_rect(Rect2(p - Vector2.ONE, Vector2(46, 5)), Color("0a0c18"))
 				ci.draw_rect(Rect2(p, Vector2(roundf(44.0 * clanes[k]["amistad"] / 100.0), 3)), Color("ff6b6b") if clanes[k]["amistad"] < DatosTribu.HOSTIL else Color("ffa8e0"))
 			if sitio.get("k", -1) == k:
 				Interfaz.texto(ci, comarca.clanes[k] - Vector2(0, 24), "Tomando... %d" % ceili(5.0 - sitio["t"]), Color("ff8f9c"), HORIZONTAL_ALIGNMENT_CENTER)
+	if toma > 0.5:
+		Interfaz.texto(ci, comarca.hogar - Vector2(0, 30), "¡Toman tu fuego! %d" % ceili(DatosTribu.TOMA_HOGAR - toma), Color("ff5a5a") if int(tiempo * 4.0) % 2 == 0 else Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 16)
+	if _frio > 0.3:                              # Copos
+		for i in 26:
+			var f := Vector2(fposmod(i * 71.0 + sin(tiempo + i) * 9.0 - cam.x * 0.2, vista.x), fposmod(i * 43.0 + tiempo * (16.0 + i % 5 * 4.0), vista.y))
+			Cuerpo.px(ci, cam + f, Color(1, 1, 1, 0.75 * _frio), 1.0 + i % 2)
 	_dibujar_chispas(ci)
 	_dibujar_letreros(ci)
 

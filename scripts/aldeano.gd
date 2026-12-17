@@ -2,7 +2,7 @@ class_name Aldeano
 extends RefCounted
 ## Todo el que se mueve en la comarca: tu gente, los clanes, las presas y las fieras.
 
-const TUYO := 0                       ## bando: 0 tuyo, 1 a 4 clanes, 8 presas, 9 fieras
+const TUYO := 0                       ## bando: 0 tuyo, 1 a 7 clanes, 8 presas, 9 fieras
 
 var bando := 0
 var oficio := "libre"                 ## tuyos: libre, recolector, lenador, cantero, guerrero, cantor, guardian
@@ -28,6 +28,8 @@ var espera := 0.0
 var pensar := 0.0
 var lugar := 0.0                      ## Ángulo propio alrededor del fuego
 var botin := 0.0
+var destino := -1                     ## Saqueadores: -1 va por ti; si no, por ese aliado tuyo
+var furia := 0.0                      ## Segundos que lleva destruyendo
 var sin_camino := 0.0
 
 var _camino := PackedVector2Array()
@@ -347,7 +349,7 @@ func _de_guerrero(o) -> void:
 func _de_vecino(o) -> void:
 	var k := bando - 1
 	var casa: Vector2 = o.comarca.clanes[k]
-	if o.clanes[k]["guerra"]:
+	if o.clanes[k]["guerra"] or o.clanes[k]["cerco"] > 0.0 or (rival and o.mio(k)):
 		var e: Aldeano = o.enemigo_cerca(casa, 120.0, bando)
 		if e:
 			rival = e
@@ -374,6 +376,31 @@ func _de_saqueador(o) -> void:
 		tarea = "pelea"
 		return
 	tarea = "ataca"
+	if destino >= 0:                         # Va por un aliado tuyo: se planta junto a su fuego
+		if not o.mio(destino):
+			botin = 1.0
+			return
+		ir(o, o.comarca.clanes[destino] + Vector2.from_angle(lugar) * 24.0)
+		return
+	# Los clanes crecidos no solo roban: primero destruyen lo que encuentran
+	if o.clanes[bando - 1]["nivel"] >= 2 and furia < 16.0:
+		var b = null
+		var t := 110.0
+		for x in o.edificios:
+			var q: float = x["p"].distance_to(pos) * (0.6 if x["tipo"] == "torre" else 1.0)
+			if q < t:
+				t = q
+				b = x
+		if b != null:
+			if pos.distance_to(b["p"]) < 25.0:
+				quieto()
+				mirar(b["p"])
+				furia += 0.5
+				cuerpo.trabajo = 0.1
+				o.golpear_edificio(self, b)
+			else:
+				ir(o, b["p"] + (pos - b["p"]).normalized() * 18.0)
+			return
 	var d: Vector2 = o.deposito(pos)
 	ir(o, d + (pos - d).normalized() * 14.0)
 	if pos.distance_to(d) < 22.0:

@@ -406,7 +406,7 @@ func tribu() -> void:
 		for x in [["arbol", 12], ["arbusto", 7], ["roca", 4]]:
 			var n := m.nodos.filter(func(q): return q["tipo"] == x[0] and q["p"].distance_to(m.hogar) < 240.0 and not m.camino(m.hogar, q["p"]).is_empty()).size()
 			pobres += int(n < x[1])
-	ok(malas == 0, "30 comarcas con camino a los 4 clanes (malas: %d)" % malas)
+	ok(malas == 0, "30 comarcas con camino a los 7 clanes (malas: %d)" % malas)
 	ok(pobres == 0, "todas tienen recursos cerca (pobres: %d)" % pobres)
 
 	print("De la tierra a la tribu")
@@ -522,10 +522,45 @@ func tribu() -> void:
 	ok(Especie.cargar() and Especie.etapa == "tribu", "la tribu se guarda")
 	await abrir_aldea()
 	ok(a.poblacion() == g and a.edificios.size() == e and a.clanes[1]["estado"] == "aliado" and a.clanes[0]["estado"] == "dominado" and a.trad("pieles") == 1, "y se recupera igual")
+	# Una aldea de la 0.4: 4 clanes y mapa chico
+	var vieja: Dictionary = Especie.tribu.duplicate(true)
+	vieja.erase("version")
+	vieja["clanes"] = vieja["clanes"].slice(0, 4).map(func(x): return {"amistad": x["amistad"], "gente": x["gente"], "estado": x["estado"], "visto": true, "guerra": false, "regalo": 0.0, "coro": 0.0, "ataque": 50.0})
+	for x in vieja["edificios"]:
+		x["x"] -= a.comarca.hogar.x - 896.0
+		x["y"] -= a.comarca.hogar.y - 672.0
+		x.erase("vida")
+	Especie.empacar = Callable()
+	Especie.tribu = vieja
+	await abrir_aldea()
+	ok(a.clanes.size() == 7 and a.edificios.size() == e and a.clanes[1]["estado"] == "aliado" and a.edificios.all(func(x): return x["p"].distance_to(a.comarca.hogar) < 260.0), "una aldea de la 0.4 se adapta al mapa nuevo")
+	a.clanes[5]["estado"] = "libre"
+	a._someter(5, 3)
+	a._someter(6, 3)
+	ok(a.vasallos(3).size() == 2 and a.fuerza_clan(3) > 12.0, "un clan somete a otros")
+	a.ganar_amistad(3, 500.0)
+	ok(a.mio(3) and a.vasallos(3).is_empty() and a.clanes[5]["estado"] == "libre", "al ganar a un amo se liberan sus vasallos")
+	a._poner_edificio("torre", a.comarca.hogar + Vector2(60, 0), 1.0)
+	var b0 := a.edificios.size()
+	var malo := Aldeano.new(Especie.genes, 4.0, a.comarca.hogar, 3, "saqueador")
+	for x in 60:
+		if a.edificios.size() == b0:
+			a.golpear_edificio(malo, a.edificios[-1])
+	ok(a.edificios.size() == b0 - 1, "los saqueadores pueden destruir edificios")
+	a.gente = a.gente.filter(func(x): return not x.oficio in ["guerrero", "guardian"])
+	for x in 3:
+		a.otros.append(Aldeano.new(Especie.genes, 4.0, a.comarca.hogar + Vector2(20, x * 5), 3, "saqueador"))
+	for x in 40:
+		if a.viva:
+			a._defender_hogar(0.5)
+	ok(not a.viva and a.sometido_por == 2, "si toman el fuego sin defensa, pierdes")
+	a.viva = true
+	a.congelado = false
+	a.panel.cerrar()
 	for x in a.clanes:
 		x["estado"] = "aliado"
 	a._misiones()
-	ok(a.completa and Especie.tribu_completa, "con los 4 clanes se completa la etapa")
+	ok(a.completa and Especie.tribu_completa, "con 6 clanes se completa la etapa")
 	a.panel.cerrar()
 	for x in a.gente:
 		x.muerto = true

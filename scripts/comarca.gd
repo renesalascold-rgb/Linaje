@@ -3,8 +3,8 @@ extends RefCounted
 ## El mapa de la tribu visto desde arriba: agua, bosque, roca, recursos, caminos y lo que falta por descubrir.
 
 const CELDA := 16
-const COLS := 112
-const FILAS := 84
+const COLS := 148
+const FILAS := 110
 const ANCHO := COLS * CELDA
 const ALTO := FILAS * CELDA
 
@@ -25,8 +25,8 @@ var _sucia := true
 func _init(semilla: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = semilla * 17 + 3
-	for k in 4:
-		var base: Vector2 = [Vector2(0.17, 0.20), Vector2(0.83, 0.18), Vector2(0.83, 0.82), Vector2(0.16, 0.80)][k]
+	for k in DatosTribu.CLANES.size():
+		var base: Vector2 = [Vector2(0.27, 0.84), Vector2(0.70, 0.86), Vector2(0.88, 0.22), Vector2(0.13, 0.17), Vector2(0.11, 0.54), Vector2(0.50, 0.13), Vector2(0.90, 0.58)][k]
 		clanes.append(Vector2(base.x * ANCHO + rng.randf_range(-70, 70), base.y * ALTO + rng.randf_range(-50, 50)))
 	for intento in 8:
 		_terreno(rng.randi())
@@ -177,8 +177,8 @@ func _recursos(rng: RandomNumberGenerator) -> void:
 			if libre(p) and libre_de.call(p, 19.0):
 				poner.call(l[0], p)
 				n += 1
-	for k in 5200:
-		if nodos.size() > 520:
+	for k in 8600:
+		if nodos.size() > 760:
 			break
 		var p := Vector2(rng.randf_range(20, ANCHO - 20), rng.randf_range(20, ALTO - 20))
 		var cerca := p.distance_to(hogar) < 100.0
@@ -197,13 +197,16 @@ func _recursos(rng: RandomNumberGenerator) -> void:
 			poner.call("roca", p)
 
 
-func crecer(tiempo: float) -> void:
+## Con frío los arbustos no vuelven a dar.
+func crecer(tiempo: float, frio := false) -> void:
 	for n in nodos:
-		if n["n"] <= 0 and tiempo >= n["regresa"]:
+		if n["n"] <= 0 and tiempo >= n["regresa"] and not (frio and n["tipo"] == "arbusto"):
 			n["n"] = n["max"]
 
 
 func tomar(n: Dictionary, cuanto: int, tiempo: float) -> int:
+	if n["n"] <= 0:
+		return 0
 	var t := mini(cuanto, n["n"])
 	n["n"] -= t
 	if n["n"] <= 0:

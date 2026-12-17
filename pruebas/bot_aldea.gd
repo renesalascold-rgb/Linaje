@@ -1,6 +1,6 @@
 extends Node
 ## Administra la tribu solo para medir el equilibrio.
-## godot --headless res://pruebas/bot_aldea.tscn -- partidas=3 dias=25 estilo=canto|guerra|mixto coro=0.65
+## godot --headless res://pruebas/bot_aldea.tscn -- partidas=3 dias=25 estilo=canto|guerra|mixto|descuidado coro=0.65
 ## Con mostrar=1 corre a velocidad normal (para grabar). Ojo: borra la especie guardada.
 
 var o: Aldea
@@ -41,6 +41,7 @@ func _ready() -> void:
 		var t := 0.0
 		var linea := PackedStringArray()
 		var dia := 1
+		var rival := 0
 		var ganados := 0
 		var peor := 99.0
 		while o.dia <= dias and not o.completa and o.viva:
@@ -58,15 +59,17 @@ func _ready() -> void:
 				if t > 1.0:
 					t = 0.0
 					_mandar()
+			for k in Aldea.N:
+				rival = maxi(rival, o.vasallos(k).size() if o.clanes[k]["estado"] == "libre" else 0)
 			peor = minf(peor, o.recursos["comida"])
 			if o.dia != dia:
 				dia = o.dia
 				if dia % 3 == 0:
-					linea.append("d%d:%dg/%dc a%d m%d p%d s%d †%d" % [dia, o.poblacion(), o.recursos["comida"], o.animo, o.recursos["madera"], o.recursos["piedra"], o.consejos, o.muertos])
+					linea.append("d%d:%dg/%dc a%d m%d f%d/%d †%d" % [dia, o.poblacion(), o.recursos["comida"], o.animo, o.recursos["madera"], o.fuerza_tuya(), range(Aldea.N).map(func(k): return 0.0 if o.mio(k) else o.fuerza_clan(k)).max(), o.muertos])
 			if o.ganados() != ganados:
 				ganados = o.ganados()
 				linea.append("[clan %d d%d]" % [ganados, dia])
-		print("Partida %d (%s): %s | día %d, gente %d, perdidos %d, clanes %s, %s" % [n + 1, estilo, " ".join(linea), o.dia, o.poblacion(), o.muertos, str(o.clanes.map(func(c): return "%s %d" % [c["estado"], c["amistad"]])), "COMPLETA" if o.completa else ("PERDIDA" if not o.viva else "sin terminar")])
+		print("Partida %d (%s): %s | día %d, gente %d, perdidos %d, clanes %s, rival máx %d, %s" % [n + 1, estilo, " ".join(linea), o.dia, o.poblacion(), o.muertos, " ".join(o.clanes.map(func(c): return "%s%d" % [c["estado"].left(2), c["nivel"]])), rival, "COMPLETA" if o.completa else ("PERDIDA" if not o.viva else "sin terminar")])
 		print("   tradiciones ", o.tradiciones, " edificios ", o.edificios.size(), " hogueras ", o.hogueras, " misión ", o.mision)
 		get_tree().paused = false
 		Especie.empacar = Callable()
@@ -103,11 +106,12 @@ func _mandar() -> void:
 			o.adoptar(ops[0]["tradicion"])
 	var n := o.poblacion()
 	# Reparto según lo que falta
-	var quiero := {"recolector": ceili(n * (0.34 if o.recursos["comida"] > 40 else 0.5)), "lenador": ceili(n * (0.16 if o.recursos["madera"] > 45 else 0.3)), "cantero": 0, "guerrero": 0, "cantor": 0}
+	var lleno: float = o.recursos["comida"] / o.bodega()
+	var quiero := {"recolector": ceili(n * (0.22 if lleno > 0.8 else (0.34 if lleno > 0.4 else 0.48))), "lenador": ceili(n * (0.10 if o.recursos["madera"] > 90 else (0.16 if o.recursos["madera"] > 45 else 0.3))), "cantero": 0, "guerrero": 0, "cantor": 0}
 	if n >= 7:
 		quiero["cantero"] = 1 if o.recursos["piedra"] > 40 else 2
-		quiero["guerrero"] = int(n * (0.2 if estilo == "canto" else (0.36 if estilo == "guerra" else 0.25)))
-		quiero["cantor"] = int(n * (0.25 if estilo == "canto" else (0.0 if estilo == "guerra" else 0.18)))
+		quiero["guerrero"] = int(n * {"canto": 0.26, "guerra": 0.45, "mixto": 0.32, "descuidado": 0.0}[estilo])
+		quiero["cantor"] = int(n * {"canto": 0.22, "guerra": 0.0, "mixto": 0.16, "descuidado": 0.2}[estilo])
 	for of in quiero:
 		while o.con_oficio(of).size() > quiero[of]:
 			o.repartir(of, -1)
@@ -122,8 +126,10 @@ func _mandar() -> void:
 		elif o.cuantos("huerto") < n / 6:
 			t = "huerto"
 		else:
-			for x in ["taller", "torre", "circulo", "granero", "hoguera", "torre", "taller"]:
-				if not o.lleno(x) and (o.cuantos(x) == 0 or x in ["hoguera"]):
+			var cuenta := {}
+			for x in ["torre", "taller", "cuartel", "granero", "circulo", "curandero", "hoguera", "torre", "cuartel", "torre", "taller", "granero", "torre"] if estilo != "descuidado" else ["taller", "circulo", "granero", "hoguera"]:
+				cuenta[x] = cuenta.get(x, 0) + 1
+				if not o.lleno(x) and (o.cuantos(x) if x != "hoguera" else o.hogueras) < cuenta[x]:
 					t = x
 					break
 		if t != "" and o.alcanza(t) and not o.lleno(t):
@@ -136,26 +142,36 @@ func _mandar() -> void:
 					break
 	# Explorar y tratar con los clanes
 	var g := o.con_oficio("guerrero").size()
-	if not o.es_noche() and o.dia >= 2 and g >= 2 and o.envio == Vector2.INF:
-		for k in 4:
+	var aqui := o.otros.any(func(a): return a.oficio == "saqueador" and a.destino < 0)
+	var ayuda := -1
+	for k in Aldea.N:
+		if o.mio(k) and o.otros.any(func(a): return a.oficio == "saqueador" and a.destino == k):
+			ayuda = k
+	if aqui and o.envio != Vector2.INF:
+		o.regresar()
+	elif ayuda >= 0 and not aqui and g >= 3:
+		if o.envio != o.comarca.clanes[ayuda]:
+			o.enviar(o.comarca.clanes[ayuda])
+	elif not o.es_noche() and o.dia >= 2 and g >= 2 and o.envio == Vector2.INF and not aqui:
+		for k in Aldea.N:
 			if not o.clanes[k]["visto"]:
 				o.enviar(o.comarca.clanes[k] + (o.comarca.hogar - o.comarca.clanes[k]).normalized() * 40.0)
 				break
 	elif o.envio != Vector2.INF:
 		var cerca := false
-		for k in 4:
+		for k in Aldea.N:
 			if o.clanes[k]["visto"] and o.envio.distance_to(o.comarca.clanes[k]) < 60.0 and not o.clanes[k]["guerra"]:
 				cerca = true
 		if cerca or (o.es_noche() and not o.clanes.any(func(c): return c["guerra"])):
 			o.regresar()
-	for k in 4:
+	for k in Aldea.N:
 		var c: Dictionary = o.clanes[k]
-		if not c["visto"] or c["estado"] != "libre":
+		if not c["visto"] or o.mio(k):
 			continue
 		if estilo != "guerra":
 			if o.recursos["comida"] > 48:
 				o.regalar(k)
 			if o.visita < 0 and o.hora() < 0.45 and o.con_oficio("cantor").size() >= 2:
 				o.visitar(k)
-		elif o.envio == Vector2.INF and o.hora() < 0.3 and g >= c["gente"] * 0.8 + 1 and not o.clanes.any(func(x): return x["guerra"]):
+		elif o.envio == Vector2.INF and o.hora() < 0.3 and o.fuerza_tuya() > o.fuerza_clan(k) * 1.15 and g >= 4 and not o.clanes.any(func(x): return x["guerra"]):
 			o.atacar(k)

@@ -191,7 +191,7 @@ func _pintar_mapa() -> void:
 	var m := o.comarca
 	for j in 42:
 		for i in 56:
-			var k := (j * 2) * Comarca.COLS + i * 2
+			var k := int(j * Comarca.FILAS / 42.0) * Comarca.COLS + int(i * Comarca.COLS / 56.0)
 			var c := Color("0b1226")
 			if m.vistas[k] > 130:
 				if m.agua[k] > 0.47:
@@ -212,7 +212,7 @@ func _dibujar_mapa() -> void:
 	for a in o.otros:
 		if a.oficio == "saqueador":
 			Cuerpo.px(_mapa, Vector2(2, 2) + a.pos * f, Color("ff5a5a"), 2.0)
-	for k in 4:
+	for k in Aldea.N:
 		if o.clanes[k]["visto"]:
 			var p := Vector2(2, 2) + o.comarca.clanes[k] * f
 			Cuerpo.px(_mapa, p - Vector2(2, 2), Interfaz.NOCHE, 4.0)
@@ -366,7 +366,7 @@ func abrir_construir() -> void:
 	var v := _abrir("construir", false, 3)
 	_titulo(v, "Construir")
 	var g := GridContainer.new()
-	g.columns = 4
+	g.columns = 5
 	g.add_theme_constant_override("h_separation", 3)
 	g.add_theme_constant_override("v_separation", 3)
 	v.add_child(g)
@@ -378,7 +378,7 @@ func abrir_construir() -> void:
 func _carta(t: String) -> Control:
 	var d: Dictionary = DatosTribu.EDIFICIOS[t]
 	var b := Interfaz.boton("", _elegir_edificio.bind(t))
-	b.custom_minimum_size = Vector2(74, 64)
+	b.custom_minimum_size = Vector2(58, 64)
 	var c := Control.new()
 	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -387,25 +387,25 @@ func _carta(t: String) -> Control:
 		var bien := o.alcanza(t) and not o.lleno(t)
 		var tinte := Color.WHITE if bien else Color(0.45, 0.48, 0.62)
 		if t == "hoguera":
-			Interfaz.icono(c, Vector2(25, 12), "fuego", 3.0)
+			Interfaz.icono(c, Vector2(17, 12), "fuego", 3.0)
 		else:
 			var x: Texture2D = o._tex[t if t != "huerto" else "huerto_2"]
 			var s := x.get_size()
 			if t == "torre":
-				c.draw_texture_rect_region(x, Rect2(25, 3, 24, 37), Rect2(0, 0, 24, 37), tinte)
+				c.draw_texture_rect_region(x, Rect2(17, 3, 24, 37), Rect2(0, 0, 24, 37), tinte)
 			else:
-				c.draw_texture(x, Vector2(37 - s.x * 0.5, 40 - s.y).round(), tinte)
-		Interfaz.texto(c, Vector2(37, 49), d["nombre"] if t != "circulo" else "Círculo", Interfaz.TINTA if bien else Interfaz.SUAVE, HORIZONTAL_ALIGNMENT_CENTER)
+				c.draw_texture(x, Vector2(29 - s.x * 0.5, 40 - s.y).round(), tinte)
+		Interfaz.texto(c, Vector2(29, 49), d["nombre"] if t != "circulo" else "Círculo", Interfaz.TINTA if bien else Interfaz.SUAVE, HORIZONTAL_ALIGNMENT_CENTER)
 		if o.lleno(t):
-			Interfaz.texto(c, Vector2(37, 60), "Completo", Interfaz.SUAVE, HORIZONTAL_ALIGNMENT_CENTER)
+			Interfaz.texto(c, Vector2(29, 60), "Completo", Interfaz.SUAVE, HORIZONTAL_ALIGNMENT_CENTER)
 		else:
 			var q := o.costo(t)
-			var x0 := 12.0 if q["piedra"] > 0 else 26.0
+			var x0 := 4.0 if q["piedra"] > 0 else 18.0
 			Interfaz.icono(c, Vector2(x0, 53), "madera")
 			Interfaz.texto(c, Vector2(x0 + 10, 60), str(q["madera"]), Interfaz.TINTA if o.recursos["madera"] >= q["madera"] else Color("ff8f9c"))
 			if q["piedra"] > 0:
-				Interfaz.icono(c, Vector2(40, 53), "piedra")
-				Interfaz.texto(c, Vector2(50, 60), str(q["piedra"]), Interfaz.TINTA if o.recursos["piedra"] >= q["piedra"] else Color("ff8f9c")))
+				Interfaz.icono(c, Vector2(30, 53), "piedra")
+				Interfaz.texto(c, Vector2(40, 60), str(q["piedra"]), Interfaz.TINTA if o.recursos["piedra"] >= q["piedra"] else Color("ff8f9c")))
 	_refrescos.append(c.queue_redraw)
 	return b
 
@@ -486,23 +486,26 @@ func _estado_clan(k: int) -> String:
 	match c["estado"]:
 		"aliado": return "Aliado: te trae %s cada día" % DatosTribu.CLANES[k]["da"]
 		"dominado": return "Bajo tu mando"
+		"vasallo": return "Sometido por el " + DatosTribu.CLANES[c["amo"]]["nombre"].trim_prefix("Clan ")
 	if c["guerra"]:
 		return "En guerra"
+	if o.vasallos(k).size() >= 2:
+		return "Domina a %d: te quiere a ti" % o.vasallos(k).size()
 	return "Hostil: te atacará" if c["amistad"] < DatosTribu.HOSTIL else ("Desconfía de ti" if c["amistad"] < 60.0 else "Te tiene cariño")
 
 
 func abrir_clanes() -> void:
 	var v := _abrir("clanes", false, 3)
-	_titulo(v, "Clanes · %d de 4 en tu fuego" % o.ganados())
+	_titulo(v, "Clanes · %d de %d en tu fuego" % [o.ganados(), DatosTribu.META_CLANES])
 	var g := GridContainer.new()
 	g.columns = 2
-	g.add_theme_constant_override("h_separation", 4)
-	g.add_theme_constant_override("v_separation", 4)
+	g.add_theme_constant_override("h_separation", 3)
+	g.add_theme_constant_override("v_separation", 2)
 	v.add_child(g)
-	for k in 4:
+	for k in Aldea.N:
 		var visto: bool = o.clanes[k]["visto"]
-		var b := Interfaz.boton("" if visto else "Sin encontrar. Explora con Enviar", (abrir_clan.bind(k)) if visto else (func(): pass))
-		b.custom_minimum_size = Vector2(148, 46)
+		var b := Interfaz.boton("" if visto else "Sin encontrar: explora", (abrir_clan.bind(k)) if visto else (func(): pass))
+		b.custom_minimum_size = Vector2(150, 32)
 		g.add_child(b)
 		if not visto:
 			b.disabled = true
@@ -521,9 +524,9 @@ func abrir_clanes() -> void:
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		c.add_theme_constant_override("separation", 1)
 		h.add_child(c)
-		c.add_child(Interfaz.rotulo(DatosTribu.CLANES[k]["nombre"], DatosTribu.CLANES[k]["color"], 8, false))
+		c.add_child(Interfaz.rotulo("%s · nv %d" % [DatosTribu.CLANES[k]["nombre"], o.clanes[k]["nivel"]], DatosTribu.CLANES[k]["color"], 8, false))
 		c.add_child(Interfaz.rotulo(_estado_clan(k), Interfaz.SUAVE, 8, false))
-		if o.clanes[k]["estado"] == "libre":
+		if not o.mio(k):
 			c.add_child(_barra_amistad(k, 96))
 
 
@@ -555,9 +558,12 @@ func abrir_clan(k: int) -> void:
 	c.add_child(Interfaz.rotulo("\"%s\"" % d["saludo"], Interfaz.TINTA, 8, false))
 	var l := Interfaz.rotulo("", Interfaz.SUAVE, 8, false)
 	c.add_child(l)
-	_refrescos.append(func(): l.text = _estado_clan(k) + (" · %d habitantes" % o.clanes[k]["gente"] if o.clanes[k]["estado"] != "dominado" else ""))
-	if o.clanes[k]["estado"] == "libre":
+	_refrescos.append(func(): l.text = _estado_clan(k) + (" · son %d" % o.clanes[k]["gente"] if o.clanes[k]["estado"] != "dominado" else ""))
+	if not o.mio(k):
 		v.add_child(_barra_amistad(k, 190))
+		var fz := Interfaz.rotulo("", Interfaz.SUAVE)
+		v.add_child(fz)
+		_refrescos.append(func(): fz.text = "Su fuerza: %d · la tuya: %d" % [roundi(o.fuerza_clan(k)), roundi(o.fuerza_tuya())])
 		v.add_child(Interfaz.rotulo({"regalo": "Les gustan más los regalos", "canto": "Les gusta más el canto", "fuerza": "Respetan a quien resiste sus ataques"}[d["gusta"]], Interfaz.SUAVE))
 		var re := Interfaz.boton("Regalar %d" % DatosTribu.REGALO, func(): o.regalar(k), true, 84)
 		var ca := Interfaz.boton("Ir a cantar", func():
@@ -590,7 +596,7 @@ func abrir_clan(k: int) -> void:
 			at.disabled = g == 0
 			if g == 0:
 				at.text = "Sin guerreros"
-			if x["estado"] != "libre":
+			if o.mio(k):
 				cerrar())
 	else:
 		_fila(v, [Interfaz.boton("Verlos", func():
@@ -734,27 +740,28 @@ func _en_mision() -> void:
 func abrir_final() -> void:
 	var v := _abrir("final", true, 5)
 	Sonido.tocar("evolucion")
-	v.add_child(Interfaz.rotulo("Cinco fuegos, un solo pueblo", Interfaz.ACENTO, 16, true, 280))
+	v.add_child(Interfaz.rotulo("Muchos fuegos, un solo pueblo", Interfaz.ACENTO, 16, true, 280))
 	var h := HBoxContainer.new()
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
-	for k in 4:
+	for k in Aldea.N:
 		h.add_child(cara_clan(k))
 	v.add_child(h)
 	var a := o.clanes.filter(func(c): return c["estado"] == "aliado").size()
-	v.add_child(Interfaz.rotulo("%d por amistad y %d por la fuerza, en %d días" % [a, 4 - a, o.dia]))
-	v.add_child(Interfaz.rotulo({4: "Te recuerdan como el pueblo que cantaba.", 0: "Te recuerdan como el pueblo que nadie pudo detener."}.get(a, "Te recuerdan por tu canto y por tu fuerza."), Interfaz.SUAVE))
+	var f := o.ganados() - a
+	v.add_child(Interfaz.rotulo("%d por amistad y %d por la fuerza, en %d días" % [a, f, o.dia]))
+	v.add_child(Interfaz.rotulo("Te recuerdan como el pueblo que cantaba." if f == 0 else ("Te recuerdan como el pueblo que nadie pudo detener." if a == 0 else "Te recuerdan por tu canto y por tu fuerza."), Interfaz.SUAVE))
 	v.add_child(Interfaz.rotulo("La siguiente etapa será la ciudad.", Interfaz.SUAVE))
 	_fila(v, [Interfaz.boton("Ver linaje", _ver_linaje, false, 80), Interfaz.boton("Seguir", cerrar, true, 90)])
 
 
 func _al_perder() -> void:
 	var v := _abrir("perdida", true, 6)
-	v.add_child(Interfaz.rotulo("El fuego se quedó solo", Color("ff8f9c"), 16))
-	v.add_child(Interfaz.rotulo("Puedes volver al último amanecer.", Interfaz.SUAVE))
+	v.add_child(Interfaz.rotulo("El fuego se quedó solo" if o.sometido_por < 0 else "El %s tomó tu fuego" % DatosTribu.CLANES[o.sometido_por]["nombre"], Color("ff8f9c"), 16))
+	v.add_child(Interfaz.rotulo("Llegaste al día %d. Puedes volver a un amanecer anterior." % o.dia, Interfaz.SUAVE))
 	_fila(v, [Interfaz.boton("Salir", func():
 		Especie.empacar = Callable()
 		Especie.cargar()
-		_al_menu(), false, 60), Interfaz.boton("Volver a intentar", o.renacer, true, 100)])
+		_al_menu(), false, 60), Interfaz.boton("Dos días antes", o.renacer.bind(2), false, 90), Interfaz.boton("Último amanecer", o.renacer, true, 100)])
 
 
 func _notification(que: int) -> void:
