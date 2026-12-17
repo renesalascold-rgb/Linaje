@@ -12,6 +12,8 @@ const BROTE := Color("d8ff8a")
 var que := ""
 var yo: Cuerpo
 var antes: Cuerpo
+var tierra := false
+var _pies := {}                       ## En tierra: un Andante por cuerpo
 var otros: Array[Cuerpo] = []
 var t := 0.0
 var u := 0.0                          ## Avance del bucle, de 0 a 1
@@ -26,15 +28,29 @@ static func crear(clave: String, genes_antes: Dictionary, genes_despues: Diction
 	x.clip_contents = true
 	x.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var r := minf(5.0, 30.0 / (0.62 * (int(genes_despues["seg"]) - 1) + 1.0))
-	x.yo = Cuerpo.new(genes_despues, r)
-	x.antes = Cuerpo.new(genes_antes, r)
+	x.tierra = genes_despues.has("pares")
+	x.yo = x._cuerpo(genes_despues, r)
+	x.antes = x._cuerpo(genes_antes, r)
 	_apagar(x.antes)
 	match clave:
+		"garras", "cuernos", "lazo": x._traer([CAZADOR], r * 1.15)
+		"cresta": x._traer([GORDO], r * 0.95)
 		"mandibula": x._traer([GORDO], r * 1.1)
 		"sombra", "coraza", "espinas", "esporas": x._traer([CAZADOR], r * 1.25)
 		"destello", "descarga": x._traer([CAZADOR, CAZADOR], r * 1.05)
 		"linterna", "ojos", "remolino": x._traer([PEZ, PEZ, PEZ], 2.5)
+	if clave == "lazo":
+		x._traer([GORDO, PEZ], r * 0.7)
 	return x
+
+
+## En tierra todos llevan patas.
+func _cuerpo(g: Dictionary, r: float) -> Cuerpo:
+	if not tierra:
+		return Cuerpo.new(g, r)
+	var h := g.duplicate()
+	h["pares"] = h.get("pares", 2)
+	return CuerpoTierra.new(h, r)
 
 
 static func _apagar(c: Cuerpo) -> void:
@@ -47,7 +63,7 @@ static func _apagar(c: Cuerpo) -> void:
 
 func _traer(genes: Array, r: float) -> void:
 	for g in genes:
-		otros.append(Cuerpo.new(g, r))
+		otros.append(_cuerpo(g, r))
 
 
 func _ready() -> void:
@@ -78,10 +94,32 @@ func _tramo(a: float, b: float) -> float:
 
 
 func _ser(c: Cuerpo, p: Vector2, d := Vector2.RIGHT, rap := 30.0) -> void:
+	if tierra:
+		_anda(c, p.x, size.y - 12.0, 0.0, 1.0 if d.x >= 0.0 else -1.0)
+		return
 	if _nuevos.erase(c):
 		c.lado = 1.0 if d.x >= 0.0 else -1.0
 		c.colocar(p, d)
 	c.mover(p, d, _d, rap)
+	c.dibujar(self)
+
+
+## Un ser de tierra parado en `y`; `alto` es cuánto va en el aire.
+func _anda(c: CuerpoTierra, x: float, y: float, alto := 0.0, cara := 1.0) -> void:
+	var a: Andante = _pies.get(c)
+	if a == null:
+		a = Andante.new()
+		_pies[c] = a
+	var entra: bool = _nuevos.erase(c)
+	var v := 0.0 if entra or _d <= 0.0 else (x - a.pie.x) / _d
+	var vy := 0.0 if entra or _d <= 0.0 else (y - alto - a.pie.y) / _d
+	a.pie = Vector2(x, y - alto)
+	a.v = Vector2(clampf(v, -160.0, 160.0), clampf(vy, -200.0, 200.0))
+	a.cara = cara
+	a.en_suelo = alto < 1.0
+	if entra:
+		c.parar(a, null)
+	c.andar(a, null, _d)
 	c.dibujar(self)
 
 
@@ -116,7 +154,11 @@ func _estrellas(p: Vector2) -> void:
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color("0a1a33"))
-	for i in 8:
+	if tierra:
+		draw_rect(Rect2(Vector2.ZERO, size), Color("1a2c52"))
+		draw_rect(Rect2(0, size.y * 0.45, size.x, size.y), Color("24406a"))
+		_piso(0.0, size.x, size.y - 12.0)
+	for i in 8 if not tierra else 0:
 		Cuerpo.px(self, Vector2(fposmod(i * 37.0 - t * (4.0 + i % 3 * 2.0), size.x), fposmod(i * 23.0 + 5.0, size.y)), Color("2b5a7a"))
 	if has_method("_" + que):
 		call("_" + que)
@@ -268,6 +310,153 @@ func _linterna() -> void:
 	yo.boca = 0.5 + 0.5 * sin(t * 5.0)
 	_ser(yo, p, Vector2.RIGHT, 12.0)
 	Cuerpo.halo(self, yo._punta_linterna(), 10.0, Color(yo.c_brillo, 0.35 + 0.15 * sin(t * 4.0)))
+
+
+# --- Solo en tierra ---
+func _piso(x0: float, x1: float, y: float, grueso := 40.0) -> void:
+	draw_rect(Rect2(x0, y, x1 - x0, minf(grueso, size.y - y)), Color("152c3a"))
+	draw_rect(Rect2(x0, y, x1 - x0, 1), Color("5fc2a8"))
+
+
+func _patas() -> void:
+	var y1 := size.y * 0.46
+	_piso(0, size.x, y1, 3.0)
+	var k := clampf(u / 0.85, 0.0, 1.0)
+	_anda(antes, lerpf(12.0, size.x * 0.64, k), y1)
+	_anda(yo, lerpf(12.0, size.x * 0.92, k), size.y - 12.0)
+
+
+func _muelle() -> void:
+	var y := size.y - 12.0
+	var k := clampf((u - 0.15) / 0.45, 0.0, 1.0)
+	var salto1 := 4.0 * k * (1.0 - k) * 7.0
+	_piso(size.x * 0.66, size.x * 0.96, y - 12.0, 4.0)
+	_anda(antes, size.x * 0.26, y, salto1)
+	var x := lerpf(size.x * 0.52, size.x * 0.83, smoothstep(0.1, 0.9, k))
+	var alto := 4.0 * k * (1.0 - k) * 13.0 + 12.0 * smoothstep(0.5, 1.0, k)
+	if k >= 1.0:
+		_anda(yo, x, y - 12.0)
+	else:
+		_anda(yo, x, y, maxf(alto, 0.0))
+
+
+func _planeo() -> void:
+	var y := size.y * 0.42
+	draw_rect(Rect2(0, size.y - 12.0, size.x, 12.0), Color("1a2c52").darkened(0.45))
+	_piso(0, size.x * 0.24, y)
+	_piso(size.x * 0.80, size.x, y + 10.0)
+	var k := clampf((u - 0.12) / 0.62, 0.0, 1.0)
+	var x := lerpf(size.x * 0.18, size.x * 0.90, k)
+	var c := yo as CuerpoTierra
+	c.planeando = 1.0 if k > 0.12 and k < 1.0 else 0.0
+	var k2 := clampf((u - 0.12) / 0.34, 0.0, 1.0)
+	if k2 < 1.0:
+		_anda(antes, lerpf(size.x * 0.10, size.x * 0.46, k2), y, 4.0 * 9.0 * k2 * (1.0 - k2) - 46.0 * k2 * k2 if k2 > 0.0 else 0.0)
+	_anda(yo, x, y, 0.0 if k <= 0.0 else (4.0 * 13.0 * k * (1.0 - k) - 10.0 * k if k < 1.0 else -10.0))
+
+
+func _embiste(a: float, empuja: float) -> Vector2:
+	var y := size.y - 12.0
+	var x := size.x * 0.34 + 13.0 * _tramo(a, a + 0.06) * (1.0 - _tramo(a + 0.08, a + 0.2))
+	var q := size.x * 0.68 + empuja * _tramo(a + 0.06, a + 0.22)
+	yo.boca = 1.0 if u > a - 0.08 and u < a + 0.08 else 0.0
+	if u > a + 0.06 and u < a + 0.10:
+		otros[0].golpe = 1.0
+	_anda(yo, x, y)
+	_anda(otros[0], q, y, 0.0, -1.0)
+	return Vector2(q, y - 12.0)
+
+
+func _garras() -> void:
+	var p := _embiste(0.3, 5.0)
+	_estallido(p, 0.36, Color("f4ead2"))
+	var k := _tramo(0.36, 0.42)
+	_barra(1.0 - 0.62 * k, 0.0, Color("ff5a5a"), Color.WHITE)
+	var w := roundf(46.0 * 0.30 * k)
+	draw_rect(Rect2(Vector2(roundf((size.x - 46.0) * 0.5) + roundf(46.0 * (1.0 - 0.62 * k)), size.y - 8.0), Vector2(w, 4)), Color.WHITE)
+
+
+func _cuernos() -> void:
+	var p := _embiste(0.28, 17.0)
+	_estallido(p, 0.34, Color("f7efd9"), 18.0)
+	if u > 0.44:
+		_estrellas(p + Vector2(0, 2))
+
+
+func _lengua() -> void:
+	var y := size.y - 12.0
+	var c := yo as CuerpoTierra
+	_anda(yo, size.x * 0.34, y)
+	for i in 2:
+		var a := 0.2 + 0.38 * i
+		var fruta := Vector2(size.x * (0.74 + 0.08 * i), y - 12.0)
+		var ida := _tramo(a, a + 0.08)
+		var vuelta := _tramo(a + 0.09, a + 0.2)
+		var b := c.boca_en()
+		if ida > 0.0 and vuelta < 1.0:
+			var q := b.lerp(fruta, ida * (1.0 - vuelta))
+			draw_line(b.round(), q.round(), Color("ff7f9a"), 2.0)
+			if vuelta > 0.0:
+				Cuerpo.disco(self, q, 2.0, BROTE)
+		if vuelta <= 0.0:
+			Cuerpo.disco(self, fruta, 2.0, BROTE)
+
+
+func _sol() -> void:
+	Cuerpo.disco(self, Vector2(size.x - 12.0, 9.0), 5.0, Color("ffd98a"))
+
+
+func _escamas() -> void:
+	_sol()
+	var y1 := size.y * 0.46
+	_piso(0, size.x, y1, 3.0)
+	_anda(antes, size.x * 0.32, y1)
+	_anda(yo, size.x * 0.32, size.y - 12.0)
+	for i in 2:
+		var p := Vector2(size.x * 0.52, (y1 if i == 0 else size.y - 12.0) - 10.0)
+		draw_rect(Rect2(p - Vector2.ONE, Vector2(34, 6)), Interfaz.NOCHE)
+		draw_rect(Rect2(p, Vector2(roundf(32.0 * (1.0 - u * (0.95 if i == 0 else 0.5))), 4)), Color("4a78a8") if i == 0 else Color("5fb8ff"))
+
+
+func _joroba() -> void:
+	_sol()
+	_anda(yo, size.x * 0.5 + yo.largo() * 0.2, size.y - 12.0)
+	var k := _tramo(0.2, 0.45)
+	var ancho := roundf(lerpf(38.0, 58.0, k))
+	_barra(38.0 / ancho if k < 1.0 else lerpf(0.655, 1.0, _tramo(0.45, 0.7)), 0.0, Color("5fb8ff"), Color.WHITE, ancho)
+
+
+func _cresta() -> void:
+	var y := size.y - 12.0
+	_anda(yo, size.x * 0.32, y)
+	var k := _tramo(0.75, 0.95)
+	_anda(otros[0], size.x * 0.74 - 12.0 * k, y, 0.0, -1.0)
+	for i in 3:
+		var s := (u - 0.1 - 0.2 * i) / 0.25
+		if s > 0.0 and s < 1.0:
+			_aro(yo.boca_en(), 4.0 + s * size.x * 0.4, Color(yo.c_brillo, 1.0 - s), 2)
+	yo.boca = 1.0 if fposmod(u - 0.1, 0.2) < 0.08 and u > 0.1 and u < 0.6 else 0.0
+	var p := Vector2(size.x * 0.74 - 12.0 * k, y - 27.0)
+	var n := int(clampf((u - 0.12) / 0.2 + 1.0, 0.0, 3.0)) if u > 0.2 else 0
+	if n < 3:
+		for j in 3:
+			Cuerpo.px(self, p + Vector2(j * 4 - 5, 2), Color("ffa8e0") if j < n else Color("33405f"), 2.0)
+	else:
+		draw_rect(Rect2((p + Vector2(-2, -1)).round(), Vector2(2, 3)), Color("ffa8e0"))
+		draw_rect(Rect2((p + Vector2(1, -1)).round(), Vector2(2, 3)), Color("ffa8e0"))
+		draw_rect(Rect2((p + Vector2(-1, 0)).round(), Vector2(3, 3)), Color("ffa8e0"))
+
+
+func _lazo() -> void:
+	var y := size.y - 12.0
+	var k := _tramo(0.3, 0.42) * (1.0 - _tramo(0.5, 0.65))
+	_anda(otros[0], size.x * 0.84 + 8.0 * _tramo(0.42, 0.55), y, 0.0, -1.0)
+	_anda(otros[1], size.x * 0.22 + size.x * 0.36 * k, y)
+	_anda(otros[2], size.x * 0.10 + size.x * 0.36 * _tramo(0.36, 0.48) * (1.0 - _tramo(0.56, 0.7)), y)
+	_anda(yo, size.x * 0.46, y)
+	if u > 0.42 and u < 0.5:
+		otros[0].golpe = 1.0
+	_estallido(Vector2(size.x * 0.82, y - 10.0), 0.42, Color("ffa8e0"), 16.0)
 
 
 # --- Dones ---

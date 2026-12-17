@@ -183,13 +183,184 @@ func _ready() -> void:
 	Especie.generacion = Datos.GENERACION_FINAL - 1
 	o.lista = true
 	o.hud._elegir({"mutacion": "ojos", "costumbre": ""})
-	ok(Especie.terminada, "con 4 fuentes y la generación %d se completa la etapa" % Datos.GENERACION_FINAL)
+	ok(Especie.terminada and not Especie.etapa_completa(), "con 4 fuentes y la generación %d se completa la etapa" % Datos.GENERACION_FINAL)
 	for m in Datos.MUTACIONES:
 		Especie.genes[m] = 3
 	o.cuerpo.cambiar(Especie.genes, 14.0)
 	await cuadros(20)
 	ok(true, "el cuerpo con todas las mutaciones al máximo se dibuja")
 
+	await tierra()
 	Especie.borrar()
 	print("Fallos: %d" % fallos)
 	get_tree().quit(1 if fallos else 0)
+
+
+# --- Tierra ---
+var t: Tierra
+
+func bestia(z: int, i: int, dx: float, r := -1.0) -> Bestia:
+	var e := Bestia.new(z, i, t.andante.pie.x + dx, t.terreno, 900 + i, r)
+	t.seres.append(e)
+	return e
+
+
+func tierra() -> void:
+	print("Terreno")
+	var malos := 0
+	var secos := 0
+	for s in range(1, 41):
+		var m := Terreno.new(s * 7919)
+		# Un caminante que solo corre y salta debe llegar de punta a punta, en los dos sentidos
+		for sentido in [1.0, -1.0]:
+			var a := Andante.new()
+			a.pie = Vector2(60.0 if sentido > 0.0 else Terreno.ANCHO - 60.0, 0)
+			a.pie.y = m.suelo(a.pie.x)
+			a.en_suelo = true
+			var n := 0
+			while n < 9000 and (a.pie.x < Terreno.ANCHO - 40 if sentido > 0.0 else a.pie.x > 40.0):
+				n += 1
+				if a.pared and a.en_suelo:
+					a.saltar(Datos.SALTO_TIERRA)
+				a.caminar(m, sentido, Datos.PASO_TIERRA, 1.0 / 30.0)
+			malos += int(n >= 9000)
+		secos += int(m.charcas.size() < 8)
+		for k in m.arboles:
+			malos += int(not m.agua_en(k - Vector2(0, 1)).is_empty())
+	ok(malos == 0, "40 tierras se cruzan completas en ambos sentidos (malas: %d)" % malos)
+	ok(secos == 0, "todas tienen charcas suficientes (secas: %d)" % secos)
+
+	print("Del mar a la tierra")
+	Especie.nueva(31)
+	Especie.generacion = 8
+	Especie.fuentes = [true, true, true, true]
+	ok(Especie.etapa_completa(), "el mar se completa")
+	Especie.completar_etapa()
+	Especie.salir_a_tierra()
+	ok(Especie.etapa == "tierra" and Especie.generacion == 9 and Especie.genes["pares"] == 2 and not Especie.etapa_completa(), "sale a tierra con patas")
+	Especie.manada = [{"zona": 0, "idx": 1, "radio": 5.0}]
+	Especie.arboles[0] = true
+	Especie.guardar()
+	Especie.etapa = "mar"
+	ok(Especie.cargar() and Especie.etapa == "tierra" and Especie.manada.size() == 1 and Especie.arboles[0], "la tierra se guarda y se recupera")
+	# Una partida guardada por la versión 0.1 no traía nada de tierra
+	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Especie.RUTA))
+	for k in ["etapa", "gen_tierra", "humedad", "arboles", "manada", "tierra_completa"]:
+		d.erase(k)
+	for h in d["historia"]:
+		h.erase("etapa")
+	var f := FileAccess.open(Especie.RUTA, FileAccess.WRITE)
+	f.store_string(JSON.stringify(d))
+	f.close()
+	ok(Especie.cargar() and Especie.etapa == "mar" and Especie.terminada, "una partida vieja carga bien y puede salir a la tierra")
+	Especie.salir_a_tierra()
+	var solo_tierra := true
+	Especie.anotar("canto", 9)
+	Especie.anotar("salto", 60)
+	for i in 40:
+		for op in Especie.opciones():
+			solo_tierra = solo_tierra and Datos.MUTACIONES[op["mutacion"]].get("etapa", "mar") != "mar"
+	ok(solo_tierra, "en tierra solo salen mutaciones de tierra")
+
+	print("Partida en tierra")
+	if o:
+		o.queue_free()
+		o = null
+	t = load("res://escenas/tierra.tscn").instantiate()
+	t.set_meta("bot", true)
+	add_child(t)
+	await cuadros(3)
+	t._aparecer = 1e9
+	t.andante.pie = Vector2(1000, t.terreno.suelo(1000))
+	t.seres.clear()
+	t.motas.clear()
+	var y0 := t.andante.pie.y
+	t.boton_salto = true
+	var alto := 0.0
+	for i in 90:
+		await cuadros(1)
+		alto = maxf(alto, y0 - t.andante.pie.y)
+	t.boton_salto = false
+	ok(alto > 38.0, "el salto alcanza %d pixeles" % alto)
+	for i in 120:
+		await cuadros(1)
+		if t.andante.en_suelo:
+			break
+	t.andante.cara = 1.0
+	Especie.costumbres["caza"] = 0
+	bestia(0, 0, 16.0, 2.5)
+	t.morder()
+	await cuadros(3)
+	ok(Especie.costumbres["caza"] == 1 and t.motas.size() > 0, "morder a un brinquitos deja carne")
+	t.seres.clear()
+	t.invul = 0.0
+	var v := Especie.vida
+	var c := bestia(0, 4, 30.0, 7.0)
+	for i in 400:
+		await cuadros(1)
+		if Especie.vida < v - 8.0:
+			break
+	ok(Especie.vida < v - 8.0 and c.mordio, "un cazador se agacha, salta y muerde")
+	t.seres.clear()
+	t.invul = 5.0
+	for k in 60:
+		await cuadros(1)
+	var s := bestia(0, 1, 30.0, 5.0)
+	s.grupo = 77
+	Especie.historia[-1]["costumbres"] = {"canto": 20}
+	for i in 40:
+		s.pulso = PI * 0.5
+		s.quiere = 0.0
+		t._espera_cantar = 0.0
+		t.cantar()
+		await cuadros(2)
+		if s.aliado:
+			break
+	ok(s.aliado and Especie.manada.size() == 1, "cantar a tiempo lo une a la manada")
+	t.andante.pie.x += 600.0
+	t.andante.pie.y = t.terreno.suelo(t.andante.pie.x)
+	for i in 30:
+		await cuadros(1)
+	ok(absf(s.pie.x - t.andante.pie.x) < 330.0, "la manada no se pierde")
+	Especie.humedad = 0.2
+	t.andante.pie = Vector2(t.terreno.charcas[2]["x0"] * 0.5 + t.terreno.charcas[2]["x1"] * 0.5, 0)
+	t.andante.pie.y = t.terreno.suelo(t.andante.pie.x)
+	for i in 60:
+		await cuadros(1)
+	ok(Especie.humedad > 0.25, "las charcas mojan")
+	Especie.humedad = 0.0
+	t.andante.pie.x = t.terreno.arboles[0].x + 120.0
+	t.andante.pie.y = t.terreno.suelo(t.andante.pie.x)
+	v = Especie.vida
+	for i in 60:
+		await cuadros(1)
+	ok(Especie.vida < v, "seca, pierde luz")
+	Especie.arboles = [true, true, true, false]
+	t.hud.cerrar()
+	t.andante.pie = t.terreno.arboles[3]
+	await cuadros(3)
+	ok(not Especie.arboles[3] and t.arbol_dormido() == 3, "el árbol no despierta solo")
+	var antes := t.seres.size()
+	for i in 30:
+		t._espera_cantar = 0.0
+		t.cantar()
+		if Especie.arboles[3]:
+			break
+	ok(Especie.arboles[3] and t.hud.abierta() and t.seres.size() > antes, "cantarle lo despierta y atrae cazadores")
+	t.hud.cerrar()
+	Especie.vida = 1.0
+	Especie.humedad = 0.0
+	t.invul = 0.0
+	t._danar(50.0, t.pos)
+	ok(not t.viva, "sin luz se muere")
+	t.renacer()
+	ok(t.viva and Especie.vida == Especie.vida_max() and t.pos.distance_to(t.terreno.arboles[3]) < 60.0, "renace junto al último árbol")
+	Especie.gen_tierra = Datos.GENERACION_FINAL_TIERRA - 1
+	t.lista = true
+	t.hud._elegir({"mutacion": "cresta", "costumbre": "canto"})
+	ok(Especie.tierra_completa, "con 4 árboles y %d generaciones se completa la tierra" % Datos.GENERACION_FINAL_TIERRA)
+	for m in Datos.MUTACIONES:
+		Especie.genes[m] = 3
+	t.cuerpo.cambiar(Especie.genes, 11.0)
+	await cuadros(10)
+	ok(Especie.opciones().is_empty() and Especie.genes_con({"mutacion": "", "costumbre": ""}) == Especie.genes, "con todo al máximo solo crece")

@@ -35,6 +35,13 @@ func _ready() -> void:
 	await foto("01_menu")
 	menu.queue_free()
 	Especie.nueva(77)
+	Especie.terminada = true
+	menu = load("res://escenas/menu.tscn").instantiate()
+	add_child(menu)
+	await pasar(0.5)
+	await foto("01b_menu_tierra")
+	menu.queue_free()
+	Especie.nueva(77)
 	o = load("res://escenas/oceano.tscn").instantiate()
 	add_child(o)
 	await pasar(0.5)

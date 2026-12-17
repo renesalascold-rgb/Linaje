@@ -35,6 +35,6 @@ func _ready() -> void:
 		c.add_child(Interfaz.rotulo("Generación %d" % (i + 1), Interfaz.SUAVE))
 		c.add_child(Retrato.crear(e["genes"], e["radio"], Vector2(92, 58)))
 		var m: String = e["mutacion"]
-		c.add_child(Interfaz.rotulo("El origen" if m == "" else Datos.MUTACIONES[m]["nombre"], Interfaz.TINTA, 8, true, 92))
+		c.add_child(Interfaz.rotulo(Datos.MUTACIONES[m]["nombre"] if m != "" else ("El origen" if i == 0 else ("Primeras patas" if e["porque"].begins_with("Salió") else "Más grande")), Interfaz.TINTA, 8, true, 92))
 		if e["porque"] != "":
 			c.add_child(Interfaz.rotulo(e["porque"], Interfaz.SUAVE, 8, true, 92))

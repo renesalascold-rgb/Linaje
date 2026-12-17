@@ -1,10 +1,12 @@
 extends Node
 ## Autoload "Sonido": efectos y música. Los archivos están en sonido/ y se pueden cambiar por otros con el mismo nombre.
 
-const NOMBRES := ["toque", "brote", "comer", "impulso", "golpe", "embestida", "alarma", "lista", "evolucion", "muerte", "fuente", "antiguo", "don_destello", "don_esporas", "don_remolino", "don_descarga"]
+const NOMBRES := ["toque", "brote", "comer", "impulso", "golpe", "embestida", "alarma", "lista", "evolucion", "muerte", "fuente", "antiguo", "don_destello", "don_esporas", "don_remolino", "don_descarga",
+	"salto", "aterriza", "mordida", "canto", "responde", "unirse"]
 var _clips := {}
 var _voces: Array[AudioStreamPlayer] = []
 var _i := 0
+var _cual := ""
 var _musica := AudioStreamPlayer.new()
 
 
@@ -32,7 +34,9 @@ func tocar(n: String, tono := 1.0) -> void:
 
 
 func musica(n: String) -> void:
-	if _musica.stream == null:
+	if _cual != n:
+		_cual = n
+		_musica.stop()
 		var s: AudioStreamOggVorbis = load("res://sonido/%s.ogg" % n)
 		s.loop = true
 		_musica.stream = s

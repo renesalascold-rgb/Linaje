@@ -7,11 +7,16 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("fotos="):
 			carpeta = a.trim_prefix("fotos=")
-	var g := {"seg": 6, "perfil": 0, "tono": 0.49, "tono2": 0.15, "ojos": 0}
+	var g: Dictionary = {"seg": 6, "perfil": 0, "tono": 0.49, "tono2": 0.15, "ojos": 0}
 	var caja := GridContainer.new()
 	caja.columns = 4
 	add_child(caja)
-	for m in Datos.MUTACIONES.keys() + Datos.DONES.keys():
+	var l := Datos.MUTACIONES.keys().filter(func(m): return Datos.MUTACIONES[m].get("etapa", "mar") != "tierra") + Datos.DONES.keys()
+	if OS.get_cmdline_user_args().has("tierra=1"):
+		g["pares"] = 2
+		g["aletas"] = 1
+		l = Datos.MUTACIONES.keys().filter(func(m): return Datos.MUTACIONES[m].get("etapa", "mar") != "mar")
+	for m in l:
 		var h := g.duplicate()
 		if Datos.MUTACIONES.has(m):
 			h[m] = 1

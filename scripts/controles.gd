@@ -9,7 +9,7 @@ const R_PALANCA := 26.0
 const R_IMPULSO := 19.0
 const R_DON := 15.0
 
-var o: Oceano
+var o                                 ## La Partida: Oceano o Tierra
 var margen := Vector2.ZERO
 var _dedo_palanca := -1
 var _centro := Vector2.ZERO
@@ -129,12 +129,16 @@ func _draw() -> void:
 	if Especie.don != "":
 		var d := p_don()
 		var dt: Dictionary = Datos.DONES[Especie.don]
-		var listo := o.espera_don <= 0.0
+		var listo: bool = o.espera_don <= 0.0
 		Cuerpo.disco(self, d, R_DON, Color(Interfaz.NOCHE, 0.55))
 		_aro(d, R_DON, Color(Interfaz.LINEA, 0.9))
 		_arco(d, R_DON, 1.0 if listo else 1.0 - o.espera_don / dt["espera"], dt["color"])
 		dibujar_don(self, d, Especie.don, Color(dt["color"], 1.0 if listo else 0.35))
-	# Pausa
+	_dibujar_fijos()
+
+
+## Pausa y el aviso para evolucionar: iguales en las dos etapas.
+func _dibujar_fijos() -> void:
 	var r := r_pausa()
 	draw_rect(r, Color(Interfaz.NOCHE, 0.5))
 	draw_rect(Rect2(r.position + Vector2(7, 5), Vector2(3, 10)), Interfaz.TINTA)

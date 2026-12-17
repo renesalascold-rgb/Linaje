@@ -49,6 +49,12 @@ func _ready() -> void:
 			b.pressed.disconnect(c["callable"])
 		b.pressed.connect(_otra.bind(b))
 		h.add_child(b)
+		if Especie.etapa == "mar" and Especie.terminada:
+			var t2 := Interfaz.boton("Salir a la tierra", func():
+				Especie.salir_a_tierra()
+				_jugar(), true, 120)
+			t2.size_flags_horizontal = SIZE_SHRINK_CENTER
+			v.add_child(t2)
 	else:
 		h.add_child(Interfaz.boton("Empezar", _nueva, true, 96))
 	Sonido.musica("mar")
@@ -66,7 +72,7 @@ func _process(delta: float) -> void:
 
 
 func _jugar() -> void:
-	get_tree().change_scene_to_file("res://escenas/oceano.tscn")
+	get_tree().change_scene_to_file("res://escenas/tierra.tscn" if Especie.etapa == "tierra" else "res://escenas/oceano.tscn")
 
 
 func _nueva() -> void:

@@ -17,7 +17,13 @@ var avance := 0.0
 var vida := 100.0
 var lugar := Vector2.ZERO     ## Donde reaparece (inicio o última fuente)
 var muertes := 0
-var terminada := false
+var terminada := false            ## Completó el mar
+var etapa := "mar"                ## "mar" o "tierra"
+var gen_tierra := 0               ## Generaciones vividas en tierra (0 si sigue en el mar)
+var humedad := 1.0                ## 1 empapada, 0 seca
+var arboles: Array = [false, false, false, false]
+var manada: Array = []            ## Aliados: {zona, idx, radio}
+var tierra_completa := false
 var hay_especie := false
 var ajustes := {"sonido": true, "musica": true, "vibrar": true}
 
@@ -46,6 +52,12 @@ func nueva(s := 0) -> void:
 	lugar = Vector2.ZERO
 	muertes = 0
 	terminada = false
+	etapa = "mar"
+	gen_tierra = 0
+	humedad = 1.0
+	arboles = [false, false, false, false]
+	manada = []
+	tierra_completa = false
 	hay_especie = true
 	vida = vida_max()
 	_retratar("", "")
@@ -64,10 +76,14 @@ func nivel(m: String) -> int:
 
 # --- Lo que las mutaciones cambian ---
 func radio() -> float:
+	if etapa == "tierra":
+		return minf(Datos.RADIO_TIERRA + (gen_tierra - 1 + minf(avance / meta(), 1.0) * 0.8) * Datos.RADIO_TIERRA_GEN, Datos.RADIO_TIERRA_MAX)
 	var r := Datos.RADIO_INICIAL + (generacion - 1 + minf(avance / meta(), 1.0) * 0.8) * Datos.RADIO_POR_GENERACION
 	return minf(r, Datos.RADIO_MAX)
 
 func meta() -> float:
+	if etapa == "tierra":
+		return Datos.META_TIERRA * pow(Datos.META_TIERRA_FACTOR, gen_tierra - 1)
 	return Datos.META_INICIAL * pow(Datos.META_FACTOR, generacion - 1)
 
 func vida_max() -> float:
@@ -89,18 +105,72 @@ func dano_recibido(d: float) -> float:
 	return d * (1.0 - 0.22 * nivel("coraza"))
 
 func hambre() -> float:
+	if etapa == "tierra":
+		return 0.35 + 0.05 * gen_tierra
 	return Datos.HAMBRE + Datos.HAMBRE_POR_GENERACION * (generacion - 1)
 
 func prob_alfa() -> float:
-	if generacion < Datos.ALFA_DESDE:
+	var g := gen_tierra + 1 if etapa == "tierra" else generacion
+	if g < Datos.ALFA_DESDE:
 		return 0.0
-	return minf(Datos.ALFA_PROB + Datos.ALFA_PROB_POR_GENERACION * (generacion - Datos.ALFA_DESDE), Datos.ALFA_PROB_MAX)
+	return minf(Datos.ALFA_PROB + Datos.ALFA_PROB_POR_GENERACION * (g - Datos.ALFA_DESDE), Datos.ALFA_PROB_MAX)
 
 func factor_deteccion() -> float:
 	return 1.0 - 0.2 * nivel("sombra")
 
 func vision() -> float:
 	return 74.0 + 26.0 * nivel("ojos") + 12.0 * nivel("linterna") + generacion * 2.0
+
+
+# --- Tierra ---
+func paso_tierra() -> float:
+	return Datos.PASO_TIERRA * (1.0 + 0.11 * nivel("patas") + 0.03 * nivel("aletas"))
+
+func salto() -> float:
+	return Datos.SALTO_TIERRA * (1.0 + 0.11 * nivel("muelle"))
+
+func fuerza() -> float:
+	return 10.0 + radio() * 0.7 + 5.0 * nivel("garras") + 4.0 * nivel("mandibula")
+
+func secado() -> float:
+	return (1.0 - 0.22 * nivel("escamas")) / (1.0 + 0.35 * nivel("joroba"))
+
+func voz() -> float:
+	return 1.0 + 0.45 * nivel("cresta")
+
+func cupo_manada() -> int:
+	return 1 + arboles.count(true) + nivel("lazo")
+
+## Fama entre los seres de tierra: 0 los espanta, 1 confían.
+func fama() -> float:
+	var c := peso("caza", totales_tierra())
+	var k := peso("canto", totales_tierra())
+	return 0.6 if c + k < 3.0 else k / (c + k)
+
+func totales_tierra() -> Dictionary:
+	var d := _ceros()
+	for h in historia:
+		if h.get("etapa", "mar") == "tierra" and h.has("costumbres"):
+			for k in d:
+				d[k] += int(h["costumbres"].get(k, 0))
+	if etapa == "tierra":
+		for k in d:
+			d[k] += costumbres[k]
+	return d
+
+func salir_a_tierra() -> void:
+	etapa = "tierra"
+	gen_tierra = 1
+	generacion += 1
+	avance = 0.0
+	costumbres = _ceros()
+	humedad = 1.0
+	lugar = Vector2.ZERO
+	genes = genes.duplicate()
+	genes["pares"] = 2
+	vida = vida_max()
+	_retratar("", "Salió del mar y le crecieron patas")
+	guardar()
 
 
 # --- Costumbres ---
@@ -128,6 +198,10 @@ func fiereza() -> float:
 
 
 # --- Evolución ---
+func mutaciones_de_etapa() -> Array:
+	return Datos.MUTACIONES.keys().filter(func(m): return Datos.MUTACIONES[m].get("etapa", "mar") in [etapa, "ambas"])
+
+
 ## Tres opciones: las dos primeras salen de tus costumbres más fuertes; la tercera es al azar.
 func opciones() -> Array:
 	var res := []
@@ -136,7 +210,7 @@ func opciones() -> Array:
 		if res.size() >= 2:
 			break
 		var posibles := []
-		for m in Datos.MUTACIONES:
+		for m in mutaciones_de_etapa():
 			if c in Datos.MUTACIONES[m]["de"] and nivel(m) < Datos.NIVEL_MAX and not usadas.has(m):
 				posibles.append(m)
 		if posibles.is_empty():
@@ -145,7 +219,7 @@ func opciones() -> Array:
 		usadas[m] = true
 		res.append({"mutacion": m, "costumbre": c})
 	var resto := []
-	for m in Datos.MUTACIONES:
+	for m in mutaciones_de_etapa():
 		if nivel(m) < Datos.NIVEL_MAX and not usadas.has(m):
 			resto.append(m)
 	resto.shuffle()
@@ -164,6 +238,8 @@ func porque(costumbre: String) -> String:
 func genes_con(op: Dictionary) -> Dictionary:
 	var g := genes.duplicate()
 	var m: String = op["mutacion"]
+	if m == "":                        # Ya no quedan mutaciones: solo crece
+		return g
 	g[m] = int(g.get(m, 0)) + 1
 	if m == "cola":
 		g["seg"] = int(g["seg"]) + 2
@@ -176,16 +252,19 @@ func genes_con(op: Dictionary) -> Dictionary:
 func evolucionar(op: Dictionary) -> void:
 	var razon := porque(op["costumbre"])
 	genes = genes_con(op)
+	historia[-1]["costumbres"] = costumbres
 	generacion += 1
+	if etapa == "tierra":
+		gen_tierra += 1
 	avance = 0.0
 	costumbres = _ceros()
-	vida = vida_max()
+	vida = vida_max() if etapa == "mar" else minf(vida + vida_max() * Datos.CURA_EVOLUCION, vida_max())
 	_retratar(op["mutacion"], razon)
 	guardar()
 
 
 func _retratar(mutacion: String, razon: String) -> void:
-	historia.append({"genes": genes.duplicate(), "radio": radio(), "mutacion": mutacion, "porque": razon})
+	historia.append({"genes": genes.duplicate(), "radio": radio(), "mutacion": mutacion, "porque": razon, "etapa": etapa})
 
 
 ## El nombre cambia con la especie: género por su costumbre dominante, epíteto por su mutación más fuerte.
@@ -202,7 +281,17 @@ func nombre(g := genes) -> String:
 
 
 func etapa_completa() -> bool:
-	return not (false in fuentes) and generacion >= Datos.GENERACION_FINAL
+	if etapa == "tierra":
+		return not tierra_completa and not (false in arboles) and gen_tierra >= Datos.GENERACION_FINAL_TIERRA
+	return not terminada and not (false in fuentes) and generacion >= Datos.GENERACION_FINAL
+
+
+func completar_etapa() -> void:
+	if etapa == "tierra":
+		tierra_completa = true
+	else:
+		terminada = true
+	guardar()
 
 
 # --- Guardado ---
@@ -216,6 +305,8 @@ func guardar() -> void:
 			"costumbres": costumbres, "totales": totales, "historia": historia, "fuentes": fuentes,
 			"don": don, "avance": avance, "vida": vida, "lugar": [lugar.x, lugar.y],
 			"muertes": muertes, "terminada": terminada,
+			"etapa": etapa, "gen_tierra": gen_tierra, "humedad": humedad, "arboles": arboles,
+			"manada": manada, "tierra_completa": tierra_completa,
 		}))
 
 
@@ -243,6 +334,13 @@ func cargar() -> bool:
 	lugar = Vector2(d["lugar"][0], d["lugar"][1])
 	muertes = int(d["muertes"])
 	terminada = d["terminada"]
+	# Lo que se agregó después se lee con un valor de respaldo: así sirven las partidas viejas.
+	etapa = d.get("etapa", "mar")
+	gen_tierra = int(d.get("gen_tierra", 0))
+	humedad = d.get("humedad", 1.0)
+	arboles = d.get("arboles", [false, false, false, false])
+	manada = d.get("manada", [])
+	tierra_completa = d.get("tierra_completa", false)
 	hay_especie = true
 	return true
 

@@ -39,6 +39,21 @@ guarda('don_esporas', ruido(.8, 500, 3), .6)
 guarda('don_remolino', tono(160+120*np.sin(np.linspace(0, 30, int(R*1.2))), 1.2, 2), .5)
 x = t(.45); guarda('don_descarga', np.sign(np.sin(2*np.pi*95*x))*rng.uniform(.2, 1, len(x))*env(len(x), c=4), .6)
 
+# Tierra
+guarda('salto', tono(barrido(210, 430, .16), .16, 4), .4)
+guarda('aterriza', junta((0, tono(barrido(130, 70, .1), .1, 4)), (0, .5*ruido(.07, 1200))), .4)
+guarda('mordida', junta((0, .8*ruido(.05, 4200)), (.045, tono(barrido(300, 160, .07), .07, 4, (1, .5, .3)))), .55)
+def voz(f, s, formantes, vib=5.5):
+    """Una vocal sencilla: armónicos con dos resonancias y vibrato."""
+    x = t(s); fr = f*(1+.011*np.sin(2*np.pi*vib*x)*np.minimum(x/.12, 1)); fase = 2*np.pi*np.cumsum(fr)/R; y = 0
+    for k in range(1, 16):
+        g = sum(a*np.exp(-((f*k-c)/w)**2) for c, w, a in formantes)+.02
+        y = y+g*np.sin(fase*k)
+    return y*env(len(x), .03, 2.2)
+guarda('canto', voz(330, .55, ((620, 190, 1), (1080, 220, .6), (2500, 300, .16))), .6)
+guarda('responde', voz(495, .5, ((430, 160, 1), (1900, 320, .4)), 7), .42)
+guarda('unirse', junta(*[(i*.1, tono(f, .7, 4, (1, .4, .15))) for i, f in enumerate((330, 415, 495, 660))]), .55)
+
 # Música: acordes largos y gotas sueltas, en bucle sin corte
 S = 48; n = R*S; y = np.zeros(n)
 def suma(i, s):
@@ -55,3 +70,23 @@ for k in range(26):
 y = y/np.abs(y).max()*.7
 with wave.open('/tmp/mar.wav', 'wb') as w: w.setnchannels(1); w.setsampwidth(2); w.setframerate(R); w.writeframes((y*32767).astype('<i2').tobytes())
 subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', '/tmp/mar.wav', '-c:a', 'libvorbis', '-q:a', '3', f'{D}/mar.ogg'], check=True)
+
+# Música de tierra: pulso suave, bajo y una melodía pentatónica que respira
+S = 48; n = R*S; y = np.zeros(n)
+ac = [(110, 165, 220, 262), (131, 196, 262, 330), (98, 147, 196, 294), (110, 165, 247, 330)]
+for k in range(8):
+    d = 9.; x = t(d); e = np.sin(np.linspace(0, np.pi, len(x)))**1.2
+    for f in ac[k % 4]:
+        for des in (-.3, .35): suma(k*6, .04*e*(np.sin(2*np.pi*(f+des)*x)+.2*np.sin(4*np.pi*(f+des)*x)))
+    for b in range(8):
+        f = ac[k % 4][0]*(1 if b % 4 else .5)*(1.5 if b % 4 == 3 else 1)
+        suma(k*6+b*.75, .085*tono(f, .5, 5, (1, .35, .1)))
+        if b % 2: suma(k*6+b*.75, .018*ruido(.09, 5200, 6))
+mel = (440, 523, 587, 659, 784, 880); p = 2
+for k in range(44):
+    if rng.random() < .42: continue
+    p = int(np.clip(p+rng.integers(-2, 3), 0, 5))
+    for e in range(3): suma(k*S/44+e*.375, .062*.45**e*tono(mel[p], .9, 4.5, (1, .25, .08)))
+y = y/np.abs(y).max()*.7
+with wave.open('/tmp/tierra.wav', 'wb') as w: w.setnchannels(1); w.setsampwidth(2); w.setframerate(R); w.writeframes((y*32767).astype('<i2').tobytes())
+subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', '/tmp/tierra.wav', '-c:a', 'libvorbis', '-q:a', '3', f'{D}/tierra.ogg'], check=True)

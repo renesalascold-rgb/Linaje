@@ -2,7 +2,7 @@ class_name Hud
 extends CanvasLayer
 ## Barras, avisos y ventanas de la partida.
 
-var o: Oceano
+var o: Partida
 var controles: Controles
 var _barras := Control.new()
 var _ventana: Control
@@ -22,7 +22,7 @@ func _ready() -> void:
 	_barras.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_barras.draw.connect(_dibujar)
 	add_child(_barras)
-	controles = Controles.new()
+	controles = _crear_controles()
 	controles.o = o
 	add_child(controles)
 	controles.pausa.connect(abrir_pausa)
@@ -38,8 +38,35 @@ func _ready() -> void:
 	o.murio.connect(_al_morir)
 	o.primera_vez.connect(_primera)
 	controles.margen = Interfaz.margenes(o.get_viewport_rect().size)
+	_al_empezar()
+
+
+# --- Lo que cambia en la tierra (ver hud_tierra.gd) ---
+func _crear_controles() -> Controles:
+	return Controles.new()
+
+
+func _al_empezar() -> void:
+	if Especie.terminada:
+		avisar("Tu especie ya puede salir a la tierra: ábrelo en la pausa", 7.0)
 	if Especie.generacion == 1 and Especie.avance < 1.0:
 		avisar("Come lo que brilla y a los más chicos que tú", 6.0)
+
+
+func _nombre_zona(z: int) -> String:
+	return Datos.ZONAS[z]["nombre"]
+
+
+## Lo que va debajo de las barras. `x` es el margen izquierdo.
+func _extras(x: float) -> void:
+	Interfaz.texto(_barras, Vector2(x, 36), "Gen %d" % Especie.generacion, Interfaz.SUAVE)
+	for z in 4:
+		_cuadrito(Vector2(x + 32 + z * 9, 30), Datos.DONES[Datos.ZONAS[z]["don"]]["color"], Especie.fuentes[z])
+
+
+func _cuadrito(p: Vector2, c: Color, lleno: bool) -> void:
+	_barras.draw_rect(Rect2(p - Vector2(1, 1), Vector2(7, 7)), Interfaz.NOCHE)
+	_barras.draw_rect(Rect2(p, Vector2(5, 5)), c if lleno else Color("26304f"))
 
 
 func _process(delta: float) -> void:
@@ -69,7 +96,7 @@ func _primera(clave: String) -> void:
 
 
 func _en_zona(z: int) -> void:
-	_zona = Datos.ZONAS[z]["nombre"]
+	_zona = _nombre_zona(z)
 	_zona_t = 3.6
 
 
@@ -85,12 +112,7 @@ func _dibujar() -> void:
 	var ancho := 74.0
 	_barra(Vector2(x, 7), ancho, _vida_v / Especie.vida_max(), Color("ff6b7d") if _vida_v < Especie.vida_max() * 0.3 else Color("ffe08a"), "LUZ")
 	_barra(Vector2(x, 18), ancho, Especie.avance / Especie.meta(), Interfaz.ACENTO, "CRECER")
-	Interfaz.texto(_barras, Vector2(x, 36), "Gen %d" % Especie.generacion, Interfaz.SUAVE)
-	for z in 4:
-		var c: Color = Datos.DONES[Datos.ZONAS[z]["don"]]["color"]
-		var p := Vector2(x + 32 + z * 9, 30)
-		_barras.draw_rect(Rect2(p - Vector2(1, 1), Vector2(7, 7)), Interfaz.NOCHE)
-		_barras.draw_rect(Rect2(p, Vector2(5, 5)), c if Especie.fuentes[z] else Color("26304f"))
+	_extras(x)
 	if o.viva:
 		_flecha(v)
 	if _zona_t > 0.0:
@@ -114,17 +136,16 @@ func _barra(p: Vector2, w: float, t: float, c: Color, nombre: String) -> void:
 	Interfaz.texto(_barras, p + Vector2(w + 4, 7), nombre, Interfaz.SUAVE)
 
 
-## Señala la fuente que falta, siguiendo las cuevas.
 func _flecha(v: Vector2) -> void:
-	if o.mundo.destino == Vector2.INF or o._meta_rumbo < 0:
-		return
-	if o.en_vista(o.mundo.destino, -10.0):
-		return
-	var u := o.mundo.rumbo(o.pos)
+	var f := o.flecha()
+	if not f.is_empty():
+		_punta(v, f["u"], f["c"])
+
+
+func _punta(v: Vector2, u: Vector2, c: Color, lejos := 34.0) -> void:
 	if u == Vector2.ZERO:
 		return
-	var c: Color = Datos.DONES[Datos.ZONAS[o._meta_rumbo]["don"]]["color"]
-	var p := o.pos - o.cam + u * (34.0 + o.radio + sin(o.tiempo * 4.0) * 1.5)
+	var p := o.pos - o.cam + u * (lejos + o.radio + sin(o.tiempo * 4.0) * 1.5)
 	p = p.clamp(Vector2(12, 12), v - Vector2(12, 12))
 	var l := u.orthogonal()
 	Cuerpo.tri(_barras, p + u * 7.0, p - u * 3.5 + l * 5.5, p - u * 3.5 - l * 5.5, Color(Interfaz.NOCHE, 0.9))
@@ -175,7 +196,7 @@ func abrir_evolucion() -> void:
 		return
 	var ops := Especie.opciones()
 	if ops.is_empty():                       # Ya tiene todo: solo crece
-		o.evolucionar({"mutacion": "corazon", "costumbre": ""})
+		o.evolucionar({"mutacion": "", "costumbre": ""})
 		return
 	var v := _abrir(3)
 	v.add_child(Interfaz.rotulo("Nace la generación %d" % (Especie.generacion + 1), Interfaz.ACENTO, 16))
@@ -217,9 +238,8 @@ func _tarjeta(op: Dictionary) -> Control:
 func _elegir(op: Dictionary) -> void:
 	cerrar()
 	o.evolucionar(op)
-	if Especie.etapa_completa() and not Especie.terminada:
-		Especie.terminada = true
-		Especie.guardar()
+	if Especie.etapa_completa():
+		Especie.completar_etapa()
 		await get_tree().create_timer(1.6).timeout
 		abrir_final()
 	else:
@@ -270,6 +290,8 @@ func abrir_pausa() -> void:
 	v.add_child(Interfaz.rotulo(Especie.nombre(), Interfaz.ACENTO, 16))
 	v.add_child(_centrado(Retrato.crear(Especie.genes, maxf(Especie.radio(), 7.0), Vector2(120, 44))))
 	_fila(v, [Interfaz.boton("Ver linaje", _ver_linaje, false, 70), Interfaz.boton("Seguir", cerrar, true, 70), Interfaz.boton("Salir", _al_menu, false, 70)])
+	if Especie.etapa == "mar" and Especie.terminada:
+		_fila(v, [Interfaz.boton("Salir a la tierra", a_tierra, true, 110)])
 	_fila(v, [_interruptor("Sonido", "sonido"), _interruptor("Música", "musica"), _interruptor("Vibrar", "vibrar")])
 
 
@@ -303,8 +325,14 @@ func abrir_final() -> void:
 	v.add_child(Interfaz.rotulo(Especie.nombre()))
 	var t := Especie.totales
 	v.add_child(Interfaz.rotulo("%d generaciones · %d presas · %d brotes · %d escapes" % [Especie.generacion, t["caza"], t["pasto"], t["huida"]], Interfaz.SUAVE))
-	v.add_child(Interfaz.rotulo("La tierra firme es la siguiente etapa.", Interfaz.SUAVE))
-	_fila(v, [Interfaz.boton("Ver linaje", _ver_linaje, false, 80), Interfaz.boton("Seguir nadando", cerrar, true, 90)])
+	v.add_child(Interfaz.rotulo("Le están saliendo patas. Puedes irte ahora o después, desde la pausa.", Interfaz.SUAVE))
+	_fila(v, [Interfaz.boton("Seguir nadando", cerrar, false, 90), Interfaz.boton("Salir a la tierra", a_tierra, true, 100)])
+
+
+func a_tierra() -> void:
+	Especie.salir_a_tierra()
+	get_tree().paused = false
+	get_tree().change_scene_to_file("res://escenas/tierra.tscn")
 
 
 func _al_menu() -> void:

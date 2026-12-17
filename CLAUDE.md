@@ -7,24 +7,32 @@ Para ahorrar: leer solo los archivos de la tarea. No abrir `arte/`, `sonido/` ni
 ## Dónde está cada cosa
 - `scripts/datos.gd`: números, fauna, zonas, mutaciones, dones y textos.
 - `scripts/especie.gd` (autoload): genes, costumbres, efectos de cada mutación, nombre, linaje, guardado, ajustes.
-- `scripts/oceano.gd`: la partida (jugador, contactos, comida, población, fuentes, cámara, dibujo).
+- `scripts/partida.gd`: base de las dos etapas (estado del jugador, partículas, letreros).
+- `scripts/oceano.gd`: la partida en el mar (jugador, contactos, comida, población, fuentes, cámara, dibujo).
 - `scripts/ser.gd`: inteligencia de los seres. `scripts/mundo.gd`: generación del mar, plantas, choques y rumbo.
 - `scripts/cuerpo.gd`: dibuja cualquier ser a partir de sus genes. `sombreadores/mar.gdshader`: agua y roca.
+- Tierra: `tierra.gd` (partida), `terreno.gd` (suelo, charcas, repisas, plantas), `andante.gd` (física de caminar y saltar),
+  `bestia.gd` (seres), `cuerpo_tierra.gd` (patas y mutaciones de tierra), `hud_tierra.gd`, `controles_tierra.gd`,
+  `sombreadores/tierra.gdshader`.
 - `scripts/demostracion.gd`: animación de cada mutación y don; una función `_clave()` por cada uno.
 - `scripts/hud.gd`: barras y ventanas. `controles.gd`: táctil. `interfaz.gd`: estilo. `menu.gd`, `linaje.gd`, `retrato.gd`.
 
 ## Reglas que no hay que romper
 - Diseño original: inspirarse en el género, sin copiar nombres, criaturas, editor ni interfaz de otros juegos.
+- `Datos.MUTACIONES[m]["etapa"]`: sin valor es del mar, `tierra` o `ambas`.
 - Una mutación nueva: entrada en `Datos.MUTACIONES`, su efecto en `especie.gd`, su dibujo en `cuerpo.gd` y su animación en `demostracion.gd`.
 - Una costumbre nueva: `Datos.COSTUMBRES`, `Datos.PESOS` y un `Especie.anotar()` donde ocurra.
 - Todo se dibuja en coordenadas enteras, sin suavizado, para que siga siendo pixel art.
 - En la partida, nada de `Button`: solo atiende un dedo. Va en `controles.gd`. En ventanas sí se usa.
 - Con `set_anchors_and_offsets_preset`, no `set_anchors_preset` (deja el tamaño en cero).
-- Si cambia el guardado, subir `Especie.VERSION`.
+- René ya tiene partidas guardadas: lo nuevo en el guardado se lee con `d.get(clave, respaldo)`. No subir `Especie.VERSION`
+  (borraría su especie) salvo que no haya otra forma.
 
 ## Probar antes de entregar
 Ver los comandos en LEEME.md. Todo debe terminar en `Fallos: 0`. El bot debe completar la etapa en 5 a 10 minutos y, con `hasta=12`, morir varias veces.
 
+En tierra el bot debe tardar de 8 a 25 minutos y morir de 0 a 5 veces.
+
 ## Estado
-Etapa 1 (mar) jugable. Ideas siguientes: etapa de tierra, más fauna, jefe del Antiguo. Pendiente: nombre definitivo,
-anuncios y compra para quitarlos.
+Mar y tierra jugables. Sigue la tribu: la manada se junta alrededor del fuego. Pendiente: nombre definitivo, anuncios y
+compra para quitarlos.
