@@ -17,6 +17,7 @@ var _refrescos: Array[Callable] = []
 var _b := {}
 var _aviso := ""
 var _aviso_t := 0.0
+var _sucesos: Array = []              ## Los que esperan a que se cierre el que está abierto
 var _noticias: Array = []             ## {t, r, urgente}
 var _noticia_t := 0.0
 var _t := 0.0
@@ -177,7 +178,7 @@ func _dibujar() -> void:
 	_medida(Vector2(x, 18), "cara" if yo["animo"] > 42.0 else "triste", yo["animo"] / 100.0, Color("ffd166") if yo["animo"] > 42.0 else Color("8f9ac4"))
 	var meta: float = D.INVENTOS[yo["estudia"]]["costo"] if yo["estudia"] != "" else 60.0
 	_medida(Vector2(x + 54, 18), "ciencia", yo["ciencia"] / meta, Color("a98bff"))
-	_medida(Vector2(x + 108, 18), "mundo", o.s.dominio(0) / D.META_DOMINIO, Color("7df3e1"))
+	_medida(Vector2(x + 108, 18), "mundo", o.s.cuenta(0) / float(o.s.nac.size() - 1), Color("7df3e1"))
 	if not (_cual in ["region", "construir", "vehiculos"]):
 		Interfaz.texto(c, Vector2(v.x - 5 - margen.y, 37), "Año %d · mes %d" % [o.s.ano(), int(o.s.mes) % 12 + 1], Interfaz.SUAVE, HORIZONTAL_ALIGNMENT_RIGHT)
 	if o.mision < D.MISIONES.size() and not o.congelado and o.modo == "":
@@ -1077,8 +1078,8 @@ func abrir_ciencia(ver := "") -> void:
 	var v := _abrir("ciencia", 3)
 	_titulo(v, "Ciencia · %.1f al mes" % yo["da_ciencia"])
 	var g := GridContainer.new()
-	g.columns = 6
-	g.add_theme_constant_override("h_separation", 3)
+	g.columns = 5
+	g.add_theme_constant_override("h_separation", 4)
 	g.add_theme_constant_override("v_separation", 3)
 	v.add_child(g)
 	var pie := HBoxContainer.new()
@@ -1117,7 +1118,7 @@ func abrir_ciencia(ver := "") -> void:
 		pie.add_child(t)
 	for rama in ["economia", "guerra", "ciencia"]:
 		var l := D.INVENTOS.keys().filter(func(i): return D.INVENTOS[i]["rama"] == rama)
-		while l.size() < 6:
+		while l.size() < 5:
 			l.append("")
 		for i in l:
 			if i == "":
@@ -1133,7 +1134,7 @@ func abrir_ciencia(ver := "") -> void:
 			caja_de[i] = c
 			g.add_child(b)
 	var libre := s.disponibles(0)
-	elegir.call(ver if ver != "" else (yo["estudia"] if yo["estudia"] != "" else (libre[0] if not libre.is_empty() else "estrella")))
+	elegir.call(ver if ver != "" else (yo["estudia"] if yo["estudia"] != "" else (libre[0] if not libre.is_empty() else "cohetes")))
 
 
 func _dibujar_invento(c: Control, i: String, rama: String) -> void:
@@ -1155,8 +1156,6 @@ func _dibujar_invento(c: Control, i: String, rama: String) -> void:
 
 
 func al_inventar(i: String) -> void:
-	if i == "estrella":
-		return
 	if _cual == "" and not _velo.visible:
 		var v := _abrir("invento", 4)
 		v.add_child(Interfaz.rotulo("¡%s!" % D.INVENTOS[i]["nombre"], Interfaz.ACENTO, 16))
@@ -1171,9 +1170,11 @@ func al_inventar(i: String) -> void:
 func _estado_de(n: int) -> Array:
 	var yo: Dictionary = o.s.nac[0]
 	if not o.s.nac[n]["vivo"]:
-		return ["Ya no existe", Interfaz.SUAVE]
+		return ["Cayó", Interfaz.SUAVE]
 	if yo["guerra"][n]:
 		return ["En guerra", Color("ff9a8a")]
+	if yo["alianza"][n]:
+		return ["Aliada", Color("7df3e1")]
 	if yo["trato"][n]:
 		return ["Tratado", Color("8fe0a8")]
 	if yo["tregua"][n] > o.s.mes:
@@ -1184,11 +1185,14 @@ func _estado_de(n: int) -> Array:
 func abrir_naciones() -> void:
 	var s := o.s
 	var v := _abrir("naciones", 3)
-	_titulo(v, "Las tres formas de ganar")
-	v.add_child(_dibujo(Vector2(300, 33), func(c: Control):
-		_meta(c, 0, "Dominio", "%d de %d regiones" % [s.regiones_de(0).size(), ceili(D.META_DOMINIO * s.reg.size())], func(n): return s.dominio(n) / D.META_DOMINIO)
-		_meta(c, 11, "Economía", "%d%% del mundo, pide %d%%" % [s.parte_mundo(0) * 100.0, D.META_ECONOMIA * 100.0] if s.nac[0]["meses_eco"] == 0 else "¡Aguanta! %d de %d meses" % [s.nac[0]["meses_eco"], D.MESES_ECONOMIA], func(n): return s.parte_mundo(n) / D.META_ECONOMIA)
-		_meta(c, 22, "Ciencia", "%d de %d inventos" % [s.nac[0]["inventos"].size(), D.INVENTOS.size()], func(n): return s.avance_ciencia(n))))
+	_titulo(v, "Gana quien tenga a todas: aliadas o conquistadas")
+	v.add_child(_dibujo(Vector2(300, 24), func(c: Control):
+		var mejor := 1
+		for n in range(1, s.nac.size()):
+			if s.nac[n]["vivo"] and (s.cuenta(n) > s.cuenta(mejor) or not s.nac[mejor]["vivo"]):
+				mejor = n
+		_cuenta(c, 0, 0, "Tú")
+		_cuenta(c, 12, mejor, s.nac[mejor]["corto"])))
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 3)
 	v.add_child(h)
@@ -1218,17 +1222,27 @@ func abrir_naciones() -> void:
 		h.add_child(b)
 
 
-## Barra de una meta: tu avance y una marca con el color del rival que va mejor.
-func _meta(c: Control, y: float, nombre: String, dato: String, f: Callable) -> void:
-	Interfaz.texto(c, Vector2(0, y + 8), nombre)
-	c.draw_rect(Rect2(46, y + 2, 116, 6), Color("1b2546"))
-	c.draw_rect(Rect2(46, y + 2, roundf(116 * clampf(f.call(0), 0.0, 1.0)), 6), Interfaz.ACENTO)
-	for n in range(1, o.s.nac.size()):
-		if o.s.nac[n]["vivo"]:
-			var x := 46 + roundf(115 * clampf(f.call(n), 0.0, 1.0))
-			c.draw_rect(Rect2(x - 1, y, 3, 10), Interfaz.NOCHE)
-			c.draw_rect(Rect2(x, y + 1, 1, 8), o.s.nac[n]["color"])
-	Interfaz.texto(c, Vector2(168, y + 8), dato, Interfaz.SUAVE)
+## Una fila de cuadritos, uno por nación: con su color si es aliada, gris con cruz si cayó, vacío si falta.
+func _cuenta(c: Control, y: float, n: int, nombre: String) -> void:
+	var s := o.s
+	Interfaz.texto(c, Vector2(0, y + 8), nombre, s.nac[n]["color"].lightened(0.2))
+	var x := 52.0
+	for m in s.nac.size():
+		if m == n:
+			continue
+		c.draw_rect(Rect2(x, y + 1, 12, 8), Interfaz.NOCHE)
+		c.draw_rect(Rect2(x + 1, y + 2, 10, 6), Color("1b2546"))
+		if not s.nac[m]["vivo"]:
+			c.draw_rect(Rect2(x + 1, y + 2, 10, 6), Color("4a5068"))
+			for k in 4:
+				c.draw_rect(Rect2(x + 4 + k, y + 3 + k, 1, 1), Color("c8c0b0"))
+				c.draw_rect(Rect2(x + 7 - k, y + 3 + k, 1, 1), Color("c8c0b0"))
+		elif s.nac[n]["alianza"][m]:
+			c.draw_rect(Rect2(x + 1, y + 2, 10, 6), s.nac[m]["color"])
+		else:
+			c.draw_rect(Rect2(x + 1, y + 7, 10, 1), s.nac[m]["color"])
+		x += 15.0
+	Interfaz.texto(c, Vector2(x + 4, y + 8), "%d de %d" % [s.cuenta(n), s.nac.size() - 1] + ("" if n == 0 or s.cuenta(n) < 3 else " · ¡cuidado!"), Interfaz.SUAVE if n == 0 or s.cuenta(n) < 3 else Color("ff9a8a"))
 
 
 ## De rojo a verde: cómo se llevan.
@@ -1269,6 +1283,16 @@ func abrir_nacion(n: int) -> void:
 		t.add_child(Interfaz.rotulo("Pelea contra: " + ", ".join(enemigos.map(func(m): return s.nac[m]["corto"])), Interfaz.SUAVE, 8, false, 220))
 	h.add_child(t)
 	v.add_child(h)
+	# Lo que pide para aliarse, según su forma de ser
+	if not yo["alianza"][n] and not yo["guerra"][n]:
+		var q := s.requisito(0, n)
+		var ya := s.cumple(0, n)
+		var conf: bool = yo["rel"][n] >= s.confianza(0)
+		v.add_child(_dibujo(Vector2(276, 19), func(c: Control):
+			_marca(c, Vector2(0, 0), ya)
+			Interfaz.texto(c, Vector2(12, 8), "%s (%d de %d)" % [D.RIVALES[n - 1]["porque"], q[0], ceili(q[1])], Interfaz.TINTA if ya else Color("ffb27a"))
+			_marca(c, Vector2(0, 10), conf)
+			Interfaz.texto(c, Vector2(12, 18), "Confianza de %d (tienes %d)" % [s.confianza(0), yo["rel"][n]] + ("" if yo["trato"][n] else " y un tratado"), Interfaz.TINTA if conf else Color("ffb27a"))))
 	var b1: Button
 	if yo["guerra"][n]:
 		var p := s.precio_paz(0, n)
@@ -1277,9 +1301,17 @@ func abrir_nacion(n: int) -> void:
 			Sonido.tocar("lista")
 			abrir_nacion(n), true, 92)
 		b1.disabled = p < 0.0 or yo["dinero"] < p
-	elif yo["trato"][n]:
-		b1 = Interfaz.boton("Ruta: +$%.1f al mes" % s.valor_ruta(0, n), Callable(), false, 92)
+	elif yo["alianza"][n]:
+		b1 = Interfaz.boton("Aliada · +$%.1f al mes" % (s.valor_ruta(0, n) * 1.4), Callable(), false, 108)
 		b1.disabled = true
+	elif yo["trato"][n]:
+		b1 = Interfaz.boton("Proponer alianza", func():
+			var hecho := s.aliar(0, n)
+			if hecho:
+				Sonido.tocar("unirse")
+			if not s.terminado:
+				abrir_nacion(n), true, 92)
+		b1.disabled = not s.puede_aliarse(0, n)
 	else:
 		var duda := s.duda_tratado(0, n)
 		b1 = Interfaz.boton("Firmar tratado" if duda <= 0.0 else "Aún no confían", func():
@@ -1287,11 +1319,13 @@ func abrir_nacion(n: int) -> void:
 				Sonido.tocar("unirse")
 			abrir_nacion(n), true, 92)
 		b1.disabled = duda > 0.0
-	var b2 := Interfaz.boton("Regalar $40", func():
+	var regalo := s.costo_regalo()
+	var espera := s.espera_regalo(0, n)
+	var b2 := Interfaz.boton("Regalar $%d" % regalo if espera <= 0.0 else "Regalo: en %d %s" % [ceili(espera), "mes" if ceili(espera) == 1 else "meses"], func():
 		if s.regalar(0, n):
 			Sonido.tocar("moneda")
 		abrir_nacion(n), false, 74)
-	b2.disabled = yo["dinero"] < 40.0
+	b2.disabled = yo["dinero"] < regalo or espera > 0.0
 	var b3 := Interfaz.boton("Declarar guerra", func(): _confirmar_guerra(n), false, 92)
 	b3.add_theme_color_override("font_color", Color("ff9a8a"))
 	b3.disabled = yo["guerra"][n] or yo["tregua"][n] > s.mes
@@ -1307,16 +1341,37 @@ func abrir_nacion(n: int) -> void:
 			b.custom_minimum_size.y = 20
 			b.disabled = yo["dinero"] < k
 			contra.append(b)
+	for m in enemigos:                           # O hacer que firmen la paz
+		var k := s.costo_mediar(0, n, m)
+		if k > 0.0:
+			var b := Interfaz.boton("Paz con %s $%d" % [s.nac[m]["corto"], k], func():
+				if s.mediar(0, n, m):
+					Sonido.tocar("unirse")
+				abrir_nacion(n), false, 88)
+			b.custom_minimum_size.y = 20
+			b.disabled = yo["dinero"] < k
+			contra.push_front(b)
 	if not contra.is_empty():
-		v.add_child(Interfaz.rotulo("Pagarles para que ataquen a:", Interfaz.SUAVE))
-		_fila(v, contra, 3)
+		v.add_child(Interfaz.rotulo("Pagarles para que ataquen a otra" if costos_paz(n, enemigos) == 0 else "Pagar para que hagan la paz o ataquen a otra", Interfaz.SUAVE))
+		_fila(v, contra.slice(0, 4), 3)
+
+
+func costos_paz(n: int, enemigos: Array) -> int:
+	return enemigos.filter(func(m): return o.s.costo_mediar(0, n, m) > 0.0).size()
+
+
+func _marca(c: Control, p: Vector2, si: bool) -> void:
+	c.draw_rect(Rect2(p + Vector2(0, 1), Vector2(8, 8)), Color("1b2546"))
+	var col := Color("6fcf7f") if si else Color("ff7a6b")
+	for q in ([Vector2(1, 5), Vector2(2, 6), Vector2(3, 7), Vector2(4, 6), Vector2(5, 5), Vector2(6, 4), Vector2(7, 3)] if si else [Vector2(2, 3), Vector2(3, 4), Vector2(4, 5), Vector2(5, 6), Vector2(5, 3), Vector2(2, 6)]):
+		c.draw_rect(Rect2(p + q, Vector2(1, 2)), col)
 
 
 func _confirmar_guerra(n: int, despues := Callable()) -> void:
 	var v := _abrir("guerra", 6)
 	var x: Dictionary = o.s.nac[n]
 	v.add_child(Interfaz.rotulo("¿Guerra contra %s?" % x["corto"], Color("ff9a8a"), 16))
-	v.add_child(Interfaz.rotulo("Rompes el tratado y a los demás no les va a gustar." if o.s.nac[0]["trato"][n] else "Podrás entrar a sus regiones, y ellos a las tuyas.", Interfaz.SUAVE, 8, true, 220))
+	v.add_child(Interfaz.rotulo("Es tu aliada. Traicionarla hará que nadie confíe en ti por años." if o.s.nac[0]["alianza"][n] else "Rompes el tratado y a los demás no les va a gustar." if o.s.nac[0]["trato"][n] else "Podrás entrar a sus regiones, y ellos a las tuyas.", Interfaz.SUAVE, 8, true, 220))
 	_fila(v, [Interfaz.boton("Mejor no", cerrar if despues.is_valid() else abrir_nacion.bind(n), false, 80), Interfaz.boton("Declarar guerra", func():
 		o.s.declarar(0, n)
 		Sonido.tocar("tambor_guerra")
@@ -1327,6 +1382,9 @@ func _confirmar_guerra(n: int, despues := Callable()) -> void:
 
 # ==================== Sucesos, pausa y finales ====================
 func abrir_suceso(x: Dictionary) -> void:
+	if _cual == "suceso":                        # Uno a la vez: los demás esperan
+		_sucesos.append(x)
+		return
 	var v := _abrir("suceso", 6)
 	Sonido.tocar("noticia")
 	v.add_child(Interfaz.rotulo("Noticias de tu nación", Interfaz.ACENTO))
@@ -1335,7 +1393,11 @@ func abrir_suceso(x: Dictionary) -> void:
 	for k in ["a", "b"]:
 		var b := Interfaz.boton(x[k][0], func():
 			o.s.efecto(x[k][1])
-			cerrar(), k == "a", 116)
+			if o.s.terminado:
+				return
+			cerrar()
+			if not _sucesos.is_empty():
+				abrir_suceso(_sucesos.pop_front()), k == "a", 116)
 		b.disabled = not o.s.alcanza(x[k][1])
 		bs.append(b)
 	_fila(v, bs)
@@ -1378,8 +1440,8 @@ func _al_acabar(ganaste: bool, como: String) -> void:
 	var v := _abrir("final", 5, false)
 	if ganaste:
 		Sonido.tocar("evolucion")
-		v.add_child(Interfaz.rotulo({"dominio": "Un solo continente", "economia": "Todo se compra en tu moneda", "ciencia": "La estrella despegó", "conquista": "Solo quedas tú"}[como], Interfaz.ACENTO, 16, true, 300))
-		var d := DemoNaciones.crear({"dominio": "blindado", "economia": "banca", "ciencia": "estrella", "conquista": "blindado"}[como], Vector2(200, 60))
+		v.add_child(Interfaz.rotulo({"alianza": "Un continente de aliados", "conquista": "Solo quedas tú", "mixta": "Nadie queda en contra"}[como], Interfaz.ACENTO, 16, true, 300))
+		var d := DemoNaciones.crear({"alianza": "alianza", "conquista": "blindado", "mixta": "alianza"}[como], Vector2(200, 60))
 		d.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		v.add_child(d)
 		v.add_child(Interfaz.rotulo("%s ganó en el año %d con %d regiones y %d inventos." % [o.s.nac[0]["nombre"], o.s.ano(), o.s.regiones_de(0).size(), o.s.nac[0]["inventos"].size()]))
@@ -1391,7 +1453,7 @@ func _al_acabar(ganaste: bool, como: String) -> void:
 	Sonido.tocar("muerte")
 	var g: Dictionary = o.s.nac[o.s.ganador]
 	v.add_child(Interfaz.rotulo("Tu nación cayó" if not o.s.nac[0]["vivo"] else "%s ganó" % g["nombre"], Color("ff8f9c"), 16, true, 300))
-	v.add_child(Interfaz.rotulo({"dominio": "Se quedaron con el continente.", "economia": "Controlaron el dinero del mundo durante un año.", "ciencia": "Su Proyecto Estrella llegó al cielo antes que el tuyo.", "conquista": "Te quitaron tu última región."}[como], Interfaz.SUAVE))
+	v.add_child(Interfaz.rotulo("Te quitaron tu última región." if not o.s.nac[0]["vivo"] else "Se quedaron con todas las naciones, aliadas o conquistadas.", Interfaz.SUAVE))
 	v.add_child(Interfaz.rotulo("Puedes volver a un año anterior y cambiar tu plan.", Interfaz.SUAVE))
 	_fila(v, [Interfaz.boton("Salir", _al_menu, false, 50), Interfaz.boton("Cuatro años antes", o.renacer.bind(4), false, 100), Interfaz.boton("Dos años antes", o.renacer.bind(2), true, 90)])
 

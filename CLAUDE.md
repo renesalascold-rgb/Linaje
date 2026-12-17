@@ -52,10 +52,11 @@ En tierra el bot debe tardar de 8 a 25 minutos y morir de 0 a 5 veces.
 En la tribu (siete clanes que crecen y se someten entre ellos) el bot con `estilo=canto` o `mixto` debe ganar de la mitad a
 cuatro quintos de las partidas, perdiendo gente; con `guerra`, cerca de la mitad; con `descuidado`, siempre debe perder.
 
-En la ciudad, `bot_naciones` con `tribu=mixta`: `habil` debe ganar de la mitad a dos tercios, `mixto` cerca de la mitad,
-`mercader` un tercio, `guerrero` (pura guerra) casi nunca y `quieto` nunca; deben verse victorias por dominio, economía y ciencia. Con 30 partidas o más: varía mucho.
+En la ciudad, `bot_naciones` con `tribu=mixta`: `habil` debe ganar de la mitad a dos tercios, `mixto` cerca de un quinto,
+`diplomatico` parecido, `guerrero` (pura guerra, sin alianzas) rara vez y `quieto` nunca; deben verse victorias "alianza" y "mixta". Con 30 partidas o más: varía mucho.
 
 ## Estado
 Mar, tierra, tribu y ciudad jugables. René probó mar y tierra: fluidas y con dificultad a su gusto; no cambiarlas sin que lo pida.
 La tribu le gustó, pero la pidió más difícil (0.5). La ciudad (0.6) le gustó y se entiende, pero le costaba
-mover y defender tropas: en la 0.6.1 se arrastran, hay alertas, práctica y consejos. Falta que lo pruebe. Sigue el espacio. Pendiente: nombre definitivo, quitar el botón de saltar etapa, anuncios y compra para quitarlos.
+mover y defender tropas: en la 0.6.1 se arrastran, hay alertas, práctica y consejos (le gustaron).
+En la 0.6.2, por pedido suyo, la ciudad la gana quien tenga a todas las naciones, aliadas o conquistadas (`cuenta`, `requisito`, `confianza` en `naciones.gd`), y se quitó el Proyecto Estrella. Sigue el espacio. Pendiente: nombre definitivo, quitar el botón de saltar etapa, anuncios y compra para quitarlos.

@@ -691,6 +691,7 @@ func ciudad() -> void:
 		s._relacion(0, n, -s.nac[0]["rel"][n] - 60.0)
 	ok(not s.tratar(0, 3), "si desconfían no firman")
 	for k in 9:
+		s.mes += DatosNaciones.MESES_REGALO
 		s.regalar(0, 3)
 	ok(s.tratar(0, 3) and s.nac[3]["trato"][0], "con regalos se llega a un tratado")
 	meses(1.2)
@@ -814,33 +815,143 @@ func ciudad() -> void:
 	for k in 3:
 		Especie.respaldar_nacion()
 		Especie.nacion_anos[-1]["mes"] = 100.0 + k * 12
-	for r in s.reg.size():
-		if s.reg[r]["dueno"] != 0 and s.dominio(0) < DatosNaciones.META_DOMINIO:
-			s._perder(r)
-			s._tomar(r, 0)
+	# Aliarse con todas
+	for n in range(1, 6):
+		s.nac[n]["vivo"] = true
+		for x in 6:
+			for y in ["guerra", "alianza", "trato"]:
+				s.nac[n][y][x] = false
+				s.nac[x][y][n] = false
+		s.nac[0]["tregua"][n] = 999.0
+	s.nac[0]["dinero"] = 900.0
+	ok(not s.puede_aliarse(0, 2), "sin tratado no hay alianza")
+	s._relacion(0, 2, 200.0)
+	s.tratar(0, 2)
+	s.nac[2]["inventos"] = s.nac[0]["inventos"].duplicate()
+	s.nac[2]["inventos"]["riego"] = true
+	s.nac[2]["inventos"]["vapor"] = true
+	s.nac[2]["inventos"]["fuertes"] = true
+	s.mes = 60.0
+	ok(not s.cumple(0, 2), "Zancón no se alía con quien sabe menos")
+	m.panel.abrir_nacion(2)
+	await _ver_boton(m.panel, "Proponer alianza", true)
+	for i in s.nac[2]["inventos"]:
+		s.nac[0]["inventos"][i] = true
+	m.panel.abrir_nacion(2)
+	await _ver_boton(m.panel, "Proponer alianza", false)
+	ok(s.aliar(0, 2) and s.nac[2]["alianza"][0] and s.cuenta(0) == 1 and s.confianza(0) == s.confianza(3) + DatosNaciones.REL_SUBE, "con lo que pide, acepta; y las demás piden más confianza")
+	var r0: float = s.nac[0]["rel"][3]
+	ok(s.regalar(0, 3) and s.nac[0]["rel"][3] > r0 and not s.regalar(0, 3), "un regalo acerca, pero no dos seguidos")
+	s._relacion(0, 4, 60.0 - s.nac[0]["rel"][4])
+	s._relacion(0, 3, 60.0 - s.nac[0]["rel"][3])
+	s.nac[3]["guerra"][4] = true
+	s.nac[4]["guerra"][3] = true
+	s.nac[0]["dinero"] = 900.0
+	ok(s.mediar(0, 3, 4) and not s.nac[3]["guerra"][4] and s.nac[0]["rel"][3] > 60.0, "poner paz entre dos naciones te acerca a las dos")
+	m.panel.abrir_naciones()
+	await get_tree().process_frame
+	ok(m.panel._cual != "", "la ventana de naciones cuenta las que tienes")
+	# Que ataquen a tu aliada: te preguntan; y si hay varias noticias, una espera a la otra
+	var preguntas := []
+	var oye := func(x: Dictionary) -> void: preguntas.append(x["clave"])
+	s.suceso.connect(oye)
+	m.panel.cerrar()
+	s.nac[5]["tregua"][2] = 0.0
+	s.declarar(5, 2)
+	s._llamar(5, 2)
+	ok(preguntas == ["llamado", "llamado"] and m.panel._sucesos.size() == 1, "si atacan a tu aliada te piden ayuda")
+	m.panel._sucesos.clear()
+	m.panel.cerrar()
+	s.suceso.disconnect(oye)
+	var otra: float = s.nac[0]["rel"][4]
+	s.nac[0]["tregua"][2] = 0.0
+	s.declarar(0, 2)
+	ok(not s.nac[0]["alianza"][2] and s.nac[0]["rel"][4] <= otra - 20.0, "traicionar a una aliada molesta a todas")
+	s._firmar_paz(0, 2)
+	m.panel.cerrar()
+	for n in range(1, 5):
+		s.nac[0]["alianza"][n] = true
+		s.nac[n]["alianza"][0] = true
 	s._comprobar()
-	ok(s.terminado and s.ganador == 0 and s.como == "dominio" and Especie.nacion_completa, "con la mitad del continente se gana")
+	ok(not s.terminado and s.faltan(0) == [5], "con cuatro de cinco todavía no se gana")
+	s.nac[0]["alianza"][5] = true
+	s.nac[5]["alianza"][0] = true
+	s._comprobar()
+	ok(s.terminado and s.ganador == 0 and s.como == "alianza" and Especie.nacion_completa, "con todas aliadas se gana")
 	m.seguir()
 	s._comprobar()
 	ok(not s.terminado, "y se puede seguir gobernando")
+	# Conquistar una y aliarse con las otras
 	s.libre = false
+	s.nac[0]["alianza"][5] = false
+	s.nac[5]["alianza"][0] = false
+	for r in s.regiones_de(5):
+		s._perder(r)
+		s._tomar(r, 0)
+	s._comprobar()
+	ok(s.terminado and s.ganador == 0 and s.como == "mixta", "o aliándose con unas y conquistando a otras")
+	m.panel.cerrar()
+	s.terminado = false
+	for n in range(1, 5):
+		for r in s.regiones_de(n):
+			s._perder(r)
+			s._tomar(r, 0)
+	s._comprobar()
+	ok(s.terminado and s.como == "conquista", "o conquistando a todas")
+	m.panel.cerrar()
+	# Un rival con todas menos tú
+	m.viva = true
+	s.terminado = false
+	var i := 0
+	for r in s.reg.size():
+		if s.reg[r]["dueno"] == 0 and i < 25 and r != s.nac[0]["capital"]:
+			i += 1
+			s._perder(r)
+			s._tomar(r, 1 + i % 5)
+	for n in range(1, 6):
+		s.nac[n]["vivo"] = true
+		for x in 6:
+			s.nac[n]["alianza"][x] = false
+			s.nac[x]["alianza"][n] = false
+	for n in [1, 2, 4, 5]:
+		s.nac[3]["alianza"][n] = true
+		s.nac[n]["alianza"][3] = true
+		s._relacion(3, n, 100.0)
+	preguntas.clear()
+	s.suceso.connect(oye)
+	s._diplomacia()
+	s.nac[3]["tregua"][0] = 9999.0
+	ok(preguntas == ["ultimatum"], "si a un rival solo le faltas tú, te lo advierte")
+	s.efecto({"guerra_de": 3})
+	ok(s.nac[0]["guerra"][3], "y negarse es la guerra")
+	m.panel.cerrar()
 	for r in s.regiones_de(0):
 		s._perder(r)
 		s._tomar(r, 3)
 	s._comprobar()
-	ok(s.terminado and s.ganador != 0 and not m.viva, "sin regiones se pierde")
-	m.panel.cerrar()
-	m.s.terminado = false
-	s.nac[2]["vivo"] = true
-	s.nac[2]["estudia"] = "estrella"
-	s.nac[2]["ciencia"] = 99999.0
-	s._estudiar(2)
-	ok(s.terminado and s.ganador == 2 and s.como == "ciencia", "un rival puede ganar con su estrella")
+	ok(s.terminado and s.ganador == 3 and not m.viva, "sin regiones se pierde")
+	# Una partida guardada con las reglas de antes
+	var vieja: Dictionary = JSON.parse_string(antes)
+	for n in vieja["nac"]:
+		n.erase("alianza")
+	vieja["nac"][0]["estudia"] = "estrella"
+	var v := Naciones.new(Continente.new(int(vieja.get("semilla", 1))))
+	v.desempacar(vieja, {})
+	ok(v.nac[0]["alianza"].size() == 6 and v.nac[0]["estudia"] != "estrella", "una partida de antes se abre con las reglas nuevas")
+	for k in 40:
+		v.avanzar(0.5)
+	ok(v.mes > vieja["mes"], "y sigue andando")
 	m.panel.cerrar()
 	Especie.empacar = Callable()
 	m.queue_free()
 	await get_tree().process_frame
 	listas += 1
+
+
+func _ver_boton(panel: Node, dice: String, apagado: bool) -> void:
+	await get_tree().process_frame
+	var l := panel.find_children("*", "Button", true, false).filter(func(b): return not b.is_queued_for_deletion() and (b.text == dice or b.find_children("*", "Label", true, false).any(func(t): return t.text == dice)))
+	ok(not l.is_empty() and l[-1].disabled == apagado, "el botón «%s» %s" % [dice, "dice que aún no" if apagado else "ya sirve"])
 
 
 # ==================== Tropas ====================

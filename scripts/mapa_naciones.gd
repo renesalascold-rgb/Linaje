@@ -248,6 +248,11 @@ func _evento(e: Dictionary) -> void:
 			if e["n"] == 0:
 				Sonido.tocar("invento")
 				panel.al_inventar(e["i"])
+		"alianza":
+			if 0 in [e["n"], e["m"]]:
+				Sonido.tocar("unirse")
+				for k in 24:
+					_chispa(c.lugares[r] + _azar(12.0), _azar(55.0), [Color("ffa8e0"), Color("ffd166"), s.nac[e["m"]]["color"]][k % 3], 1.1)
 		"batalla":
 			Sonido.tocar("disparo" if s.reg[r]["dueno"] != 0 else "alarma")
 		"vienen":                             # Aviso con tiempo: todavía van en camino
@@ -269,6 +274,7 @@ func _guia() -> void:
 		"region": ok = s.regiones_de(0).size() >= 3
 		"tratado": ok = s.nac[0]["trato"].has(true)
 		"ejercito": ok = s.unidades(0) >= 3
+		"alianza": ok = s.nac[0]["alianza"].has(true)
 		"seis": ok = s.regiones_de(0).size() >= 6
 		"ganar": ok = completa
 	if ok:

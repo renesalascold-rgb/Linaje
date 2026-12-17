@@ -47,11 +47,13 @@ func fundar(nombre: String, color: Color, genes: Dictionary, trato: Array) -> vo
 	for n in nac.size():
 		nac[n]["rel"] = []
 		nac[n]["trato"] = []
+		nac[n]["alianza"] = []
 		nac[n]["guerra"] = []
 		nac[n]["tregua"] = []
 		for m in nac.size():
 			nac[n]["rel"].append(12.0 + randf_range(-10, 10))
 			nac[n]["trato"].append(false)
+			nac[n]["alianza"].append(false)
 			nac[n]["guerra"].append(false)
 			nac[n]["tregua"].append(0.0)
 	for k in D.RIVALES.size():                # Se acuerdan de cómo los trataste en la tribu
@@ -106,7 +108,7 @@ func fundar(nombre: String, color: Color, genes: Dictionary, trato: Array) -> vo
 func _nacion(nombre: String, corto: String, color: Color, ser: Array, p: Dictionary) -> Dictionary:
 	return {"nombre": nombre, "corto": corto, "color": color, "ser": ser, "dinero": 170.0, "bienes": {"comida": 35.0, "madera": 60.0, "hierro": 20.0, "cristal": 5.0, "bienes": 5.0},
 		"inventos": {}, "estudia": "", "ciencia": 0.0, "impuesto": 1, "vivo": true, "capital": -1, "gusto": {"guerra": p["guerra"], "dinero": p["dinero"], "ciencia": p["ciencia"]},
-		"auto": {"comida": 0, "madera": 0, "hierro": 0, "cristal": 0, "bienes": 0}, "cambio": {}, "pib": 1.0, "ingreso": 0.0, "meses_eco": 0, "da_ciencia": 0.0, "animo": 60.0, "det": {"impuestos": 0.0, "regiones": 0.0, "edificios": 0.0, "tropas": 0.0, "rutas": 0.0}}
+		"auto": {"comida": 0, "madera": 0, "hierro": 0, "cristal": 0, "bienes": 0}, "cambio": {}, "pib": 1.0, "ingreso": 0.0, "da_ciencia": 0.0, "animo": 60.0, "det": {"impuestos": 0.0, "regiones": 0.0, "edificios": 0.0, "tropas": 0.0, "rutas": 0.0}}
 
 
 ## Lo que traes de la tribu: aliados que ayudan, clanes dominados que pelean y tradiciones.
@@ -202,15 +204,6 @@ func fuerza(n: int) -> float:
 ## Lo que cuesta vencer a una región: milicia más las tropas que la cuidan.
 func defensa(r: int) -> float:
 	return sqrt(maxf(reg[r]["mil"], 1.0) * (1.5 + reg[r]["mil"] * 0.07)) * 1.3 + fuerza_tropas(tropas_de(r, reg[r]["dueno"]), reg[r]["dueno"])
-
-## De 0 a 1: cuánto de toda la ciencia hasta la estrella lleva.
-func avance_ciencia(n: int) -> float:
-	var t := 0.0
-	var y := 0.0
-	for i in D.INVENTOS:
-		t += D.INVENTOS[i]["costo"]
-		y += D.INVENTOS[i]["costo"] if tiene(n, i) else 0.0
-	return (y + (nac[n]["ciencia"] if nac[n]["estudia"] != "" else 0.0)) / t
 
 func parte_mundo(n: int) -> float:
 	var t := 0.0
@@ -398,7 +391,7 @@ func _region(r: int) -> void:
 func _rutas(n: int) -> void:
 	for m in range(n + 1, nac.size()):
 		if nac[m]["vivo"] and nac[n]["trato"][m]:
-			var v := valor_ruta(n, m)
+			var v := valor_ruta(n, m) * (1.4 if nac[n]["alianza"][m] else 1.0)
 			nac[n]["dinero"] += v * (1.6 if tiene(n, "riel") else 1.0)
 			nac[m]["dinero"] += v * (1.6 if tiene(m, "riel") else 1.0)
 			for a in [n, m]:
@@ -578,8 +571,10 @@ func _perder(r: int) -> void:
 		for m in nac.size():
 			nac[m]["guerra"][d] = false
 			nac[m]["trato"][d] = false
+			nac[m]["alianza"][d] = false
 			nac[d]["guerra"][m] = false
 			nac[d]["trato"][m] = false
+			nac[d]["alianza"][m] = false
 		marchas = marchas.filter(func(x): return x["n"] != d)
 		aviso.emit("%s dejó de existir" % nac[d]["nombre"], r)
 
@@ -596,16 +591,6 @@ func _estudiar(n: int) -> void:
 		return
 	x["ciencia"] += x["da_ciencia"]
 	var i: String = x["estudia"]
-	if i == "estrella":                          # Gasta bienes y cristal cada mes
-		var pide := 3.0
-		if x["bienes"]["cristal"] < pide or x["bienes"]["bienes"] < pide:
-			x["ciencia"] -= x["da_ciencia"] * 0.7
-		else:
-			x["bienes"]["cristal"] -= pide
-			x["bienes"]["bienes"] -= pide
-		if n != 0 and x["ciencia"] > D.INVENTOS[i]["costo"] * 0.5 and not _avisado.has("estrella%d" % n):
-			_avisado["estrella%d" % n] = true
-			aviso.emit("¡%s va a la mitad de su Proyecto Estrella!" % x["nombre"], x["capital"])
 	if x["ciencia"] >= D.INVENTOS[i]["costo"]:
 		x["ciencia"] -= D.INVENTOS[i]["costo"]
 		x["inventos"][i] = true
@@ -613,8 +598,6 @@ func _estudiar(n: int) -> void:
 		eventos.append({"tipo": "invento", "n": n, "i": i})
 		if n == 0:
 			aviso.emit("Inventaste: " + D.INVENTOS[i]["nombre"], x["capital"])
-		if i == "estrella":
-			_ganar(n, "ciencia")
 
 
 # ==================== Ejércitos ====================
@@ -1009,18 +992,30 @@ func _relacion(a: int, b: int, cuanto: float) -> void:
 	nac[b]["rel"][a] = nac[a]["rel"][b]
 
 
+## Los regalos suben con el tiempo: lo que ayer impresionaba hoy es poco.
+func costo_regalo() -> float:
+	return roundf((40.0 + mes * 0.7) / 5.0) * 5.0
+
+
+## Meses que faltan para que otro regalo a esa nación sirva de algo.
+func espera_regalo(n: int, m: int) -> float:
+	return maxf(nac[n].get("regalo%d" % m, -99.0) + D.MESES_REGALO - mes, 0.0)
+
+
 func regalar(n: int, m: int) -> bool:
-	if nac[n]["dinero"] < 40.0:
+	var k := costo_regalo()
+	if nac[n]["dinero"] < k or espera_regalo(n, m) > 0.0:
 		return false
-	nac[n]["dinero"] -= 40.0
-	nac[m]["dinero"] += 40.0
-	_relacion(n, m, 11.0)
+	nac[n]["regalo%d" % m] = mes
+	nac[n]["dinero"] -= k
+	nac[m]["dinero"] += k
+	_relacion(n, m, maxf(11.0 * (1.0 - nac[n]["rel"][m] / 130.0), 3.0))
 	return true
 
 
 ## Lo que le falta para aceptar un tratado (0 o menos: acepta).
 func duda_tratado(n: int, m: int) -> float:
-	return 12.0 + 14.0 * nac[m]["gusto"]["guerra"] - 8.0 * nac[m]["gusto"]["dinero"] + maxf(dominio(n) - 0.3, 0.0) * 160.0 - nac[n]["rel"][m]
+	return 12.0 + 14.0 * nac[m]["gusto"]["guerra"] - 8.0 * nac[m]["gusto"]["dinero"] + maxf(dominio(n) - 0.3, 0.0) * 90.0 - nac[n]["rel"][m]
 
 
 func tratar(n: int, m: int) -> bool:
@@ -1032,9 +1027,112 @@ func tratar(n: int, m: int) -> bool:
 	return true
 
 
-func declarar(n: int, m: int) -> void:
+# --- Alianzas: gana quien tenga a todas las demás, aliadas o conquistadas ---
+## Lo que m pide para aliarse con n, según su forma de ser: [lo que tienes, lo que pide].
+## Con los años se conforman con menos.
+func requisito(n: int, m: int) -> Array:
+	var q := _pide(n, m)
+	q[1] *= 1.0 - clampf((mes - 100.0) / 240.0, 0.0, 0.6)
+	return q
+
+
+func _pide(n: int, m: int) -> Array:
+	match D.RIVALES[m - 1]["pide"] if m > 0 else "nada":
+		"fuerza": return [fuerza(n), fuerza(m)]
+		"fuerza2": return [fuerza(n), fuerza(m) * 1.3]
+		"ciencia": return [float(nac[n]["inventos"].size()), float(mini(nac[m]["inventos"].size(), D.INVENTOS.size()))]
+		"dinero": return [nac[n]["pib"], nac[m]["pib"]]
+		"regiones": return [float(regiones_de(n).size()), float(regiones_de(m).size())]
+	return [1.0, 1.0]
+
+
+## La confianza que piden: sube con cada nación que ya tienes y baja con los años, cuando todas se cansan de pelear.
+func confianza(n: int) -> float:
+	return D.REL_ALIANZA + D.REL_SUBE * cuenta(n) - clampf((mes - 130.0) / 4.0, 0.0, 34.0)
+
+
+func cumple(n: int, m: int) -> bool:
+	var q := requisito(n, m)
+	return q[0] >= q[1]
+
+
+func puede_aliarse(n: int, m: int) -> bool:
+	return n != m and nac[m]["vivo"] and nac[n]["trato"][m] and not nac[n]["alianza"][m] and not nac[n]["guerra"][m] and nac[n]["rel"][m] >= confianza(n) and cumple(n, m)
+
+
+func aliar(n: int, m: int) -> bool:
+	if not puede_aliarse(n, m):
+		return false
+	nac[n]["alianza"][m] = true
+	nac[m]["alianza"][n] = true
+	_relacion(n, m, 10.0)
+	for x in nac.size():                         # A los enemigos de tu nueva aliada no les gusta
+		if x != n and x != m and nac[x]["vivo"] and nac[x]["guerra"][m]:
+			_relacion(n, x, -12.0)
+	eventos.append({"tipo": "alianza", "n": n, "m": m, "r": nac[m]["capital"]})
+	aviso.emit("%s y %s se aliaron" % [nac[n]["corto"] if n > 0 else "Tú", nac[m]["corto"] if m > 0 else "tú"], nac[m]["capital"])
+	_comprobar()
+	return true
+
+
+func _romper(n: int, m: int) -> void:
+	nac[n]["alianza"][m] = false
+	nac[m]["alianza"][n] = false
+
+
+## Cuántas de las demás naciones tiene n, aliadas o fuera del mapa.
+func cuenta(n: int) -> int:
+	var t := 0
+	for m in nac.size():
+		t += int(m != n and (not nac[m]["vivo"] or nac[n]["alianza"][m]))
+	return t
+
+
+## Las que le faltan a n para ganar.
+func faltan(n: int) -> Array:
+	return range(nac.size()).filter(func(m): return m != n and nac[m]["vivo"] and not nac[n]["alianza"][m])
+
+
+## Lo que cuesta que dos naciones en guerra firmen la paz gracias a ti. Negativo: no te escuchan.
+func costo_mediar(n: int, a: int, b: int) -> float:
+	if a == b or a == n or b == n or not nac[a]["guerra"][b] or nac[n]["guerra"][a] or nac[n]["guerra"][b] or nac[n]["rel"][a] < 15.0 or nac[n]["rel"][b] < 15.0:
+		return -1.0
+	return roundf(50.0 + mes * 0.5 + absf(nac[a]["rel"][b]) * 0.7)
+
+
+func mediar(n: int, a: int, b: int) -> bool:
+	var k := costo_mediar(n, a, b)
+	if k < 0.0 or nac[n]["dinero"] < k:
+		return false
+	nac[n]["dinero"] -= k
+	_firmar_paz(a, b)
+	_relacion(n, a, 9.0)
+	_relacion(n, b, 9.0)
+	return true
+
+
+## Las aliadas de cada lado pueden entrar a la guerra. A ti se te pregunta.
+func _llamar(ataca: int, defiende: int) -> void:
+	for x in range(1, nac.size()):
+		if x == ataca or x == defiende or not nac[x]["vivo"]:
+			continue
+		if nac[x]["alianza"][defiende] and not nac[x]["alianza"][ataca] and not nac[x]["guerra"][ataca] and randf() < 0.55:
+			declarar(x, ataca, false)
+		elif nac[x]["alianza"][ataca] and not nac[x]["alianza"][defiende] and not nac[x]["guerra"][defiende] and nac[x]["rel"][defiende] < 30.0 and randf() < 0.65:
+			declarar(x, defiende, false)
+	if ataca != 0 and defiende != 0 and nac[0]["vivo"] and nac[0]["alianza"][defiende] and not nac[0]["guerra"][ataca]:
+		suceso.emit({"clave": "llamado", "texto": "%s atacó a %s, tu aliada, y te piden ayuda.%s" % [nac[ataca]["nombre"], nac[defiende]["corto"], " También es tu aliada." if nac[0]["alianza"][ataca] else ""],
+			"a": ["Ayudar a %s" % nac[defiende]["corto"], {"guerra": ataca}], "b": ["No meterme", {"rel": [defiende, -16.0]}], "mundo": {}})
+
+
+func declarar(n: int, m: int, llamar := true) -> void:
 	if nac[n]["guerra"][m] or nac[n]["tregua"][m] > mes:
 		return
+	if nac[n]["alianza"][m]:                      # Traicionar a una aliada sale carísimo
+		_romper(n, m)
+		for x in nac.size():
+			if x != n and x != m:
+				_relacion(n, x, -20.0)
 	if nac[n]["trato"][m]:
 		nac[n]["trato"][m] = false
 		nac[m]["trato"][n] = false
@@ -1050,6 +1148,8 @@ func declarar(n: int, m: int) -> void:
 		aviso.emit("¡%s te declaró la guerra!" % nac[n]["nombre"] if m == 0 else "Declaraste la guerra a " + nac[m]["corto"], nac[n]["capital"])
 	else:
 		aviso.emit("%s y %s están en guerra" % [nac[n]["corto"], nac[m]["corto"]], nac[m]["capital"])
+	if llamar:
+		_llamar(n, m)
 
 
 ## ¿Cuánto pide m por la paz? Negativo: no quiere. 0: acepta sin nada.
@@ -1083,7 +1183,7 @@ func _firmar_paz(n: int, m: int) -> void:
 ## Lo que cuesta convencer a `quien` de atacar a `contra`. Negativo: ni pagando.
 func costo_incitar(n: int, quien: int, contra: int) -> float:
 	if quien == contra or quien == n or contra == n or not nac[quien]["vivo"] or not nac[contra]["vivo"] or nac[quien]["guerra"][contra] or nac[quien]["tregua"][contra] > mes \
-			or nac[n]["guerra"][quien] or nac[n]["rel"][quien] < 5.0 or nac[quien]["rel"][contra] > 30.0:
+			or nac[n]["guerra"][quien] or nac[n]["rel"][quien] < 5.0 or nac[quien]["rel"][contra] > 30.0 or nac[quien]["alianza"][contra]:
 		return -1.0
 	var junto: bool = regiones_de(quien).any(func(r): return c.vecinos[r].any(func(w): return reg[w]["dueno"] == contra))
 	if not junto:
@@ -1105,39 +1205,53 @@ func incitar(n: int, quien: int, contra: int) -> bool:
 	return true
 
 
-## De 0 a 1: qué tan cerca está de ganar. A los demás les da miedo y se juntan en su contra.
+## De 0 a 1: qué tan cerca está de ganar. A las que faltan les da miedo.
 func amenaza(n: int) -> float:
-	var x: Dictionary = nac[n]
-	var a := clampf((dominio(n) - 0.26) / (D.META_DOMINIO - 0.26), 0.0, 1.0)
-	a = maxf(a, 0.35 * minf(x["meses_eco"], 1.0) + 0.65 * x["meses_eco"] / D.MESES_ECONOMIA)
-	if x["estudia"] == "estrella":
-		a = maxf(a, 0.15 + 0.85 * x["ciencia"] / D.INVENTOS["estrella"]["costo"])
-	return a
+	return maxf(clampf((dominio(n) - 0.28) / 0.35, 0.0, 1.0), clampf((cuenta(n) - 2) / 3.0, 0.0, 1.0))
 
 
 func _diplomacia() -> void:
-	if amenaza(0) > 0.3 and not _avisado.has("amenaza"):
-		_avisado["amenaza"] = true
-		aviso.emit("¡Los demás ven que vas a ganar! Cuida tus fronteras", nac[0]["capital"])
 	for n in nac.size():
 		for m in range(n + 1, nac.size()):
 			if not nac[n]["vivo"] or not nac[m]["vivo"]:
 				continue
-			var base := 8.0
-			# Temen al que va ganando
-			var miedo := maxf(amenaza(n), amenaza(m))
-			base -= miedo * 62.0
-			_relacion(n, m, clampf(base - nac[n]["rel"][m], -0.5 - miedo * 1.1, 0.5))
+			var junta: bool = nac[n]["alianza"][m]
+			var base := 8.0 + (20.0 if nac[n]["trato"][m] else 0.0) + (30.0 if junta else 0.0)
+			for x in nac.size():                   # Los enemigos en común unen; las guerras contra una aliada separan
+				if x == n or x == m or not nac[x]["vivo"]:
+					continue
+				if nac[n]["guerra"][x] and nac[m]["guerra"][x]:
+					base += 14.0
+				elif (nac[n]["guerra"][x] and nac[m]["alianza"][x]) or (nac[m]["guerra"][x] and nac[n]["alianza"][x]):
+					base -= 22.0
+			if tiene(n, "cohetes") or tiene(m, "cohetes"):
+				base += 12.0
+			# Las que no están de su lado temen a la que va ganando
+			var miedo := 0.0 if junta else maxf(amenaza(n), amenaza(m))
+			base -= miedo * 26.0
+			_relacion(n, m, clampf(base - nac[n]["rel"][m], -0.5 - miedo * 0.3, 0.5))
 			if nac[n]["trato"][m] and nac[n]["rel"][m] < -20.0:
 				nac[n]["trato"][m] = false
 				nac[m]["trato"][n] = false
 				if n == 0:
 					aviso.emit("%s rompió el tratado contigo" % nac[m]["corto"], nac[m]["capital"])
+			if junta and nac[n]["rel"][m] < minf(D.REL_ROMPE, confianza(n) - 22.0):
+				_romper(n, m)
+				aviso.emit("Se rompió la alianza entre %s y %s" % [nac[n]["corto"] if n > 0 else "ti", nac[m]["corto"]], nac[m]["capital"])
+	for n in range(1, nac.size()):
+		if not nac[n]["vivo"] or not nac[0]["vivo"] or cuenta(n) < nac.size() - 2 or nac[n]["alianza"][0] or nac[n]["guerra"][0]:
+			continue
+		if not _avisado.has("ultimatum%d" % n):
+			_avisado["ultimatum%d" % n] = true
+			suceso.emit({"clave": "ultimatum", "texto": "%s ya tiene a todas las demás naciones. Solo faltas tú. Si te unes, ganan ellas; si no, será la guerra." % nac[n]["nombre"],
+				"a": ["Nunca", {"guerra_de": n}], "b": ["Ganar tiempo (-%d)" % costo_regalo(), {"dinero": -costo_regalo(), "rel": [n, 20.0], "olvida": "ultimatum%d" % n}], "mundo": {}})
 
 
 ## ¿Tienes con qué pagar esa salida?
 func alcanza(e: Dictionary) -> bool:
 	for k in e:
+		if not (e[k] is float or e[k] is int):
+			continue
 		if e[k] < 0 and (k == "dinero" and nac[0]["dinero"] < -e[k] or (k in D.BIENES and nac[0]["bienes"][k] < -e[k])):
 			return false
 	return true
@@ -1158,31 +1272,31 @@ func efecto(e: Dictionary) -> void:
 			"fama":
 				for m in range(1, nac.size()):
 					_relacion(0, m, e[k])
+			"rel": _relacion(0, int(e[k][0]), e[k][1])
+			"guerra": declarar(0, int(e[k]), false)
+			"guerra_de":
+				nac[int(e[k])]["tregua"][0] = 0.0
+				declarar(int(e[k]), 0)
+			"olvida": _avisado.erase(e[k])
 			_: x["bienes"][k] = maxf(x["bienes"][k] + e[k], 0.0)
 
 
 # ==================== Victoria ====================
+## Gana quien tenga a todas las demás: aliadas, conquistadas o de las dos formas.
 func _comprobar() -> void:
 	for n in nac.size():
 		if not nac[n]["vivo"]:
 			continue
-		if dominio(n) >= D.META_DOMINIO:
-			_ganar(n, "dominio")
+		var t := cuenta(n)
+		if t == nac.size() - 1:
+			var caidas := nac.filter(func(x): return not x["vivo"]).size()
+			_ganar(n, "alianza" if caidas == 0 else ("conquista" if caidas == t else "mixta"))
 			return
-		if parte_mundo(n) >= D.META_ECONOMIA:
-			nac[n]["meses_eco"] += 1
-			if n != 0 and nac[n]["meses_eco"] == 4:
-				aviso.emit("%s controla el dinero del mundo. ¡Detenla!" % nac[n]["nombre"], nac[n]["capital"])
-			if nac[n]["meses_eco"] >= D.MESES_ECONOMIA:
-				_ganar(n, "economia")
-				return
-		else:
-			nac[n]["meses_eco"] = maxi(nac[n]["meses_eco"] - 2, 0)
-		if n != 0 and dominio(n) >= D.META_DOMINIO * 0.72 and not _avisado.has("dom%d" % n):
-			_avisado["dom%d" % n] = true
-			aviso.emit("%s se está quedando con el continente" % nac[n]["nombre"], nac[n]["capital"])
+		if n != 0 and t >= nac.size() - 3 and not _avisado.has("cerca%d%d" % [n, t]):
+			_avisado["cerca%d%d" % [n, t]] = true
+			aviso.emit("¡%s ya tiene a %d de las %d naciones!" % [nac[n]["nombre"], t, nac.size() - 1], nac[n]["capital"])
 	if not nac[0]["vivo"]:
-		_ganar(_mas_fuerte(), "conquista")
+		_ganar(_mas_fuerte(), "caiste")
 
 
 func _mas_fuerte() -> int:
@@ -1262,7 +1376,7 @@ func _ia_ciencia(n: int) -> void:
 	for i in disponibles(n):
 		var d: Dictionary = D.INVENTOS[i]
 		var gusto: float = {"economia": x["gusto"]["dinero"], "guerra": x["gusto"]["guerra"], "ciencia": x["gusto"]["ciencia"]}[d["rama"]]
-		var p: float = (0.55 + gusto) * 100.0 / d["costo"] * (3.0 if i == "estrella" else 1.0) * (1.6 if i == "cohetes" else 1.0) * randf_range(0.9, 1.1)
+		var p: float = (0.55 + gusto) * 100.0 / d["costo"] * randf_range(0.9, 1.1)
 		if p > v:
 			v = p
 			mejor = i
@@ -1385,9 +1499,12 @@ func _ia_tropas(n: int) -> void:
 	for m in nac.size():
 		if m != n and nac[m]["vivo"] and (x["guerra"][m] or mias.any(func(r): return c.vecinos[r].any(func(w): return reg[w]["dueno"] == m))):
 			otro = maxf(otro, fuerza(m) * (1.0 if x["guerra"][m] else (0.6 if x["rel"][m] < 0.0 else 0.4)))
-	var quiere: float = (8.0 + mias.size() * 3.0 + mes * 0.12) * (0.35 + 1.1 * x["gusto"]["guerra"]) + otro * (0.55 + 0.3 * x["gusto"]["guerra"])
+	var quiere: float = (8.0 + mias.size() * 3.0 + mes * 0.12) * (0.35 + 1.1 * x["gusto"]["guerra"]) + otro * (0.55 + 0.3 * x["gusto"]["guerra"]) + maxf(x["dinero"] - 500.0, 0.0) * 0.07    # Lo que sobra se vuelve ejército
 	var l := mias.filter(func(r): return reg[r]["edif"].has("cuartel") and not hay_pelea(r))
-	for vez in 4:
+	var rica: bool = x["dinero"] > 900.0
+	if rica and x["bienes"]["hierro"] < 60.0:
+		comprar(n, "hierro", 40.0)
+	for vez in (8 if rica else 4):
 		if l.is_empty() or fuerza(n) >= quiere * (1.3 if guerra else 1.0) or x["bolsa"]["tropa"] < 30.0:
 			return
 		var antes := float(x["dinero"])
@@ -1414,12 +1531,13 @@ func _ia_guerra(n: int) -> void:
 					_firmar_paz(n, m)
 	var en_guerra := range(nac.size()).filter(func(m): return x["guerra"][m])
 	# Empezar una guerra
-	if en_guerra.is_empty() and mes > 20.0 and randf() < 0.05 + 0.12 * x["gusto"]["guerra"]:
+	var prisa := clampf((mes - 130.0) / 130.0, 0.0, 1.2)        # Con los años, todas quieren acabar de una vez
+	if en_guerra.is_empty() and mes > 20.0 and randf() < 0.05 + 0.12 * x["gusto"]["guerra"] + prisa * 0.05:
 		for m in nac.size():
-			if m == n or not nac[m]["vivo"] or x["tregua"][m] > mes or (m == 0 and mes < GRACIA):
+			if m == n or not nac[m]["vivo"] or x["alianza"][m] or x["tregua"][m] > mes or (m == 0 and mes < GRACIA):
 				continue
 			var junto: bool = regiones_de(n).any(func(r): return c.vecinos[r].any(func(w): return reg[w]["dueno"] == m))
-			var ganas: float = f / maxf(fuerza(m) + 6.0, 1.0) * (0.55 + 0.75 * x["gusto"]["guerra"]) - x["rel"][m] * 0.016 + amenaza(m) * 0.9
+			var ganas: float = f / maxf(fuerza(m) + 6.0, 1.0) * (0.55 + 0.75 * x["gusto"]["guerra"]) - x["rel"][m] * 0.016 + amenaza(m) * 0.9 + prisa * 0.5
 			if junto and ganas > 1.45 and not (x["trato"][m] and x["rel"][m] > 25.0 - 40.0 * amenaza(m)):
 				declarar(n, m)
 				break
@@ -1466,10 +1584,24 @@ func _ia_guerra(n: int) -> void:
 
 
 func _ia_tratos(n: int) -> void:
+	var g: Dictionary = nac[n]["gusto"]
 	for m in range(1, nac.size()):
-		if m != n and nac[m]["vivo"] and not nac[n]["trato"][m] and not nac[n]["guerra"][m] and randf() < 0.3 + 0.4 * nac[n]["gusto"]["dinero"]:
+		if m == n or not nac[m]["vivo"]:
+			continue
+		if puede_aliarse(n, m) and randf() < 0.55:
+			aliar(n, m)
+			return
+		if not nac[n]["trato"][m] and not nac[n]["guerra"][m] and randf() < 0.3 + 0.4 * g["dinero"]:
 			if tratar(n, m):
-				break
+				return
+	# Se acerca con regalos a la que ya casi es su aliada
+	if nac[n]["dinero"] > costo_regalo() * 2.5:
+		var mejor := -1
+		for m in range(1, nac.size()):
+			if m != n and nac[m]["vivo"] and nac[n]["trato"][m] and not nac[n]["alianza"][m] and cumple(n, m) and (mejor < 0 or nac[n]["rel"][m] > nac[n]["rel"][mejor]):
+				mejor = m
+		if mejor > 0 and randf() < 0.25 + 0.35 * g["dinero"]:
+			regalar(n, mejor)
 
 
 # ==================== Guardado ====================
@@ -1498,7 +1630,12 @@ func desempacar(d: Dictionary, genes: Dictionary) -> void:
 	for y in d["nac"]:
 		var x: Dictionary = y.duplicate(true)
 		x["color"] = Color(x["color"])
-		for k in ["impuesto", "capital", "meses_eco"]:
+		if not x.has("alianza"):                 # Partidas de antes de las alianzas
+			x["alianza"] = x["trato"].map(func(_t): return false)
+		if not D.INVENTOS.has(x["estudia"]):
+			x["estudia"] = ""
+		x["inventos"].erase("estrella")
+		for k in ["impuesto", "capital"]:
 			x[k] = int(x[k])
 		for g in x["auto"]:
 			x["auto"][g] = int(x["auto"][g])

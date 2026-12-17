@@ -12,8 +12,8 @@ si te muerden salen espinas, si cantas sale una cresta.
 - **La tribu:** gestión vista desde arriba. Se reparten oficios, se juntan comida, madera y piedra, se construye y se
   pasan las noches alrededor del fuego. Se completa al reunir a 6 de los 7 clanes, con regalos y canto o por la fuerza.
 - **La ciudad:** un continente con 34 regiones y seis naciones. Cada región produce según su terreno y sus edificios; hay un
-  mercado mundial con precios que cambian, 16 inventos, vehículos, tratados y guerras. Se gana con la mitad del continente,
-  con el 42% de la economía del mundo durante un año o con el Proyecto Estrella. Los rivales pueden ganar antes.
+  mercado mundial con precios que cambian, 15 inventos, vehículos, tratados y guerras. Gana quien tenga a todas las demás
+  naciones, aliadas o conquistadas. Cada una pide algo distinto para aliarse, y los rivales pueden ganar antes.
   Las tropas se arrastran en el mapa; hay alertas para defender, consejos y una práctica guiada.
 
 En la portada hay un botón para **saltar de etapa**, solo para probar: hay que quitarlo antes de publicar
@@ -53,7 +53,7 @@ Sonidos: `sonido/`, con el mismo nombre de archivo. Corales e ícono: `arte/`.
     godot --headless --fixed-fps 30 res://pruebas/bot.tscn -- partidas=3 minutos=35
     godot --headless --fixed-fps 30 res://pruebas/bot_tierra.tscn -- partidas=3 minutos=30 estilo=mixto
     godot --headless res://pruebas/bot_aldea.tscn -- partidas=3 dias=25 estilo=canto        # o guerra, o mixto
-    godot --headless res://pruebas/bot_naciones.tscn -- partidas=30 tribu=mixta estilo=habil   # guerrero, mercader, mixto, quieto
+    godot --headless res://pruebas/bot_naciones.tscn -- partidas=30 tribu=mixta estilo=habil   # diplomatico, guerrero, mixto, quieto
     xvfb-run -a godot --rendering-driver opengl3 res://pruebas/fotos.tscn -- fotos=/tmp        # también fotos_tierra, fotos_aldea, fotos_naciones y fotos_tropas
     xvfb-run -a godot --rendering-driver opengl3 --resolution 400x240 res://pruebas/demos.tscn -- fotos=/tmp tierra=1
 

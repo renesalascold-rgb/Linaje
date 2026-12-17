@@ -183,7 +183,7 @@ func _ready() -> void:
 	await esperar(2.4)
 	o.panel.cerrar()
 	o.s.libre = false
-	o.s._ganar(0, "ciencia")
+	o.s._ganar(0, "alianza")
 	await esperar(3.5)
 	print("Botones que no se pudieron tocar: ", malos)
 	get_tree().quit()

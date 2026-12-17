@@ -105,7 +105,40 @@ func _ready() -> void:
 	o.panel.al_inventar("polvora")
 	await pasar(0.8)
 	await foto("n15_invento")
-	o.s._ganar(2, "ciencia")
+	# Alianzas
+	for n in [2, 4]:
+		o.s.nac[0]["guerra"][n] = false
+		o.s.nac[n]["guerra"][0] = false
+		o.s._relacion(0, n, 200.0)
+		o.s.tratar(0, n)
+	o.s.nac[0]["alianza"][4] = true
+	o.s.nac[4]["alianza"][0] = true
+	o.s._relacion(0, 2, -55.0)
+	o.s.nac[2]["guerra"][1] = true
+	o.s.nac[1]["guerra"][2] = true
+	o.s.nac[3]["guerra"][2] = true
+	o.s.nac[2]["guerra"][3] = true
+	o.s._relacion(0, 3, 40.0 - o.s.nac[0]["rel"][3])
+	o.panel.abrir_naciones()
+	await pasar(0.4)
+	await foto("n17_aliadas")
+	for n in [2, 4, 5]:
+		o.panel.abrir_nacion(n)
+		await pasar(0.4)
+		await foto("n18_nacion%d" % n)
+	o.panel.cerrar()
+	o.s._llamar(3, 4)
+	await pasar(0.4)
+	await foto("n19_llamado")
+	o.panel._sucesos.clear()
+	o.panel.cerrar()
+	o.s._ganar(0, "alianza")
+	await pasar(0.8)
+	await foto("n20_ganar")
+	o.panel.cerrar()
+	o.s.terminado = false
+	o.viva = true
+	o.s._ganar(2, "caiste")
 	await pasar(0.5)
 	await foto("n16_perder")
 	get_tree().quit()

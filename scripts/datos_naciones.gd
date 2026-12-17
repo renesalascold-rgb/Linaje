@@ -4,9 +4,10 @@ extends RefCounted
 
 const SEG_MES := 5.0                ## Segundos reales que dura un mes a velocidad normal
 const N_REGIONES := 34
-const META_DOMINIO := 0.50          ## Parte del continente para ganar por la fuerza
-const META_ECONOMIA := 0.42         ## Parte de la economía del mundo para ganar con dinero...
-const MESES_ECONOMIA := 12          ## ...sostenida tantos meses
+const REL_ALIANZA := 50.0           ## Relación mínima para aliarse
+const REL_SUBE := 5.0              ## Con cada nación que ya tienes, las demás piden más confianza
+const MESES_REGALO := 3.0          ## Entre un regalo y otro a la misma nación
+const REL_ROMPE := 28.0             ## Por debajo de esto, la alianza se rompe
 const VENTAJA_RIVAL := 0.92         ## Cuánto más producen los rivales (dificultad)
 const VENTAJA_POR_ANO := 0.010
 
@@ -58,8 +59,7 @@ const INVENTOS := {
 	"medicina": {"nombre": "Medicina", "rama": "ciencia", "costo": 55, "pide": ["imprenta"], "que": "La gente crece más rápido y caben más"},
 	"optica": {"nombre": "Óptica", "rama": "ciencia", "costo": 95, "pide": ["medicina"], "que": "Las academias dan 35% más"},
 	"luz": {"nombre": "Electricidad", "rama": "ciencia", "costo": 150, "pide": ["optica"], "que": "Todo produce 18% más"},
-	"cohetes": {"nombre": "Cohetes", "rama": "ciencia", "costo": 240, "pide": ["luz"], "que": "Permite el Proyecto Estrella"},
-	"estrella": {"nombre": "Estrella", "rama": "ciencia", "costo": 2400, "pide": ["cohetes", "riel", "vuelo"], "que": "El proyecto final: llegar al cielo. Gasta 3 de cristal y 3 de bienes al mes"},
+	"cohetes": {"nombre": "Satélites", "rama": "ciencia", "costo": 240, "pide": ["luz"], "que": "Todos te admiran: tu relación con cada nación sube sola"},
 }
 
 const IMPUESTOS := [
@@ -70,11 +70,11 @@ const IMPUESTOS := [
 
 ## `ser`: de Datos.FAUNA_TIERRA. clan: cuál de la tribu son, para recordar cómo los trataste.
 const RIVALES := [
-	{"nombre": "Imperio Colmillo", "corto": "Colmillo", "ser": [3, 3], "clan": 3, "color": Color("a98bff"), "guerra": 1.0, "dinero": 0.35, "ciencia": 0.4, "lema": "El continente cabe en un puño."},
-	{"nombre": "República Zancón", "corto": "Zancón", "ser": [0, 2], "clan": 1, "color": Color("ff9ec4"), "guerra": 0.25, "dinero": 0.6, "ciencia": 1.0, "lema": "Primero se entiende, luego se construye."},
-	{"nombre": "Casa Duna", "corto": "Duna", "ser": [2, 1], "clan": 6, "color": Color("ffd45e"), "guerra": 0.35, "dinero": 1.0, "ciencia": 0.5, "lema": "Todo tiene un precio."},
-	{"nombre": "Horda Púa", "corto": "Púa", "ser": [2, 3], "clan": 2, "color": Color("ff7a6b"), "guerra": 0.9, "dinero": 0.4, "ciencia": 0.3, "lema": "Quien pega primero come caliente."},
-	{"nombre": "Liga Trompa", "corto": "Trompa", "ser": [1, 1], "clan": 4, "color": Color("6fb8ff"), "guerra": 0.45, "dinero": 0.7, "ciencia": 0.6, "lema": "Muchos pasos juntos hacen temblar."},
+	{"nombre": "Imperio Colmillo", "corto": "Colmillo", "pide": "fuerza", "porque": "Respeta la fuerza: iguala su ejército", "ser": [3, 3], "clan": 3, "color": Color("a98bff"), "guerra": 1.0, "dinero": 0.35, "ciencia": 0.4, "lema": "El continente cabe en un puño."},
+	{"nombre": "República Zancón", "corto": "Zancón", "pide": "ciencia", "porque": "Admira el saber: ten tantos inventos como ella", "ser": [0, 2], "clan": 1, "color": Color("ff9ec4"), "guerra": 0.25, "dinero": 0.6, "ciencia": 1.0, "lema": "Primero se entiende, luego se construye."},
+	{"nombre": "Casa Duna", "corto": "Duna", "pide": "dinero", "porque": "Sigue al dinero: iguala su economía", "ser": [2, 1], "clan": 6, "color": Color("ffd45e"), "guerra": 0.35, "dinero": 1.0, "ciencia": 0.5, "lema": "Todo tiene un precio."},
+	{"nombre": "Horda Púa", "corto": "Púa", "pide": "fuerza2", "porque": "Solo sigue a quien le gana: supera su ejército por mucho", "ser": [2, 3], "clan": 2, "color": Color("ff7a6b"), "guerra": 0.9, "dinero": 0.4, "ciencia": 0.3, "lema": "Quien pega primero come caliente."},
+	{"nombre": "Liga Trompa", "corto": "Trompa", "pide": "regiones", "porque": "Busca un aliado grande: iguala sus regiones", "ser": [1, 1], "clan": 4, "color": Color("6fb8ff"), "guerra": 0.45, "dinero": 0.7, "ciencia": 0.6, "lema": "Muchos pasos juntos hacen temblar."},
 ]
 
 const SILABAS := [["Al", "Bor", "Cal", "Den", "Er", "Fal", "Gor", "Hul", "Is", "Jar", "Kel", "Lum", "Mar", "Nor", "Or", "Pal", "Quin", "Ros", "Sal", "Tor", "Ul", "Val", "Xal", "Yor", "Zen"],
@@ -101,5 +101,6 @@ const MISIONES := [
 	["tratado", "Firma un tratado comercial en Naciones"],
 	["ejercito", "Ten 3 vehículos para defenderte"],
 	["seis", "Llega a 6 regiones"],
-	["ganar", "Gana por dominio, por dinero o por ciencia"],
+	["alianza", "Consigue tu primera alianza en Naciones"],
+	["ganar", "Ten a todas las naciones: aliadas o conquistadas"],
 ]

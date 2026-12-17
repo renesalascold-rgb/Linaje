@@ -102,18 +102,17 @@ static func consejos(o: MapaNaciones) -> Array:
 			if f > 0.0 and f < s.defensa(r) * 0.75:
 				add.call("retirar%d" % r, "escudo", "Vas perdiendo en %s. Retírate antes de quedarte sin tropas" % o.c.nombres[r], "Retirar", func(): s.retirar(0, r))
 
-	# Alguien está por ganar
+	# Alguien está por tener a todas
 	for n in rivales:
 		var x: Dictionary = s.nac[n]
-		var como := ""
-		if x["estudia"] == "estrella" and x["ciencia"] > D.INVENTOS["estrella"]["costo"] * 0.35:
-			como = "terminar su Estrella"
-		elif x["meses_eco"] >= 3:
-			como = "ganar con su dinero"
-		elif s.dominio(n) > D.META_DOMINIO * 0.8:
-			como = "quedarse con el continente"
-		if como != "":
-			add.call("gana%d" % n, "mundo", "%s está por %s. Atácalo o paga para que otro lo ataque" % [x["corto"], como], "Ver", o.panel.abrir_nacion.bind(n))
+		if s.cuenta(n) >= s.nac.size() - 2:
+			add.call("gana%d" % n, "mundo", "A %s solo le falta una nación para ganar. Rompe sus alianzas o atácala" % x["corto"], "Ver", o.panel.abrir_nacion.bind(n))
+
+	# Alianzas: lo que de verdad hace ganar
+	for n in rivales:
+		var x: Dictionary = s.nac[n]
+		if s.puede_aliarse(0, n):
+			add.call("alianza%d" % n, "trato", "%s aceptaría ser tu aliada. Es una menos para ganar" % x["corto"], "Aliarse", func(): s.aliar(0, n))
 
 	# Comida
 	var com: float = yo["cambio"].get("comida", 0.0)
@@ -185,8 +184,8 @@ static func consejos(o: MapaNaciones) -> Array:
 				var t := "%s te tiene coraje y su ejército es más fuerte" % s.nac[n]["corto"]
 				if taller >= 0 and yo["dinero"] > 60.0:
 					add.call("debil", "escudo", t + ". Haz vehículos", "Fabricar", o.panel.abrir_vehiculos.bind(taller))
-				elif yo["dinero"] >= 40.0:
-					add.call("debil", "trato", t + ". Un regalo lo calma", "Regalar $40", func(): s.regalar(0, n))
+				elif yo["dinero"] >= s.costo_regalo():
+					add.call("debil", "trato", t + ". Un regalo lo calma", "Regalar $%d" % s.costo_regalo(), func(): s.regalar(0, n))
 				break
 
 	# Dinero y acuerdos
@@ -196,6 +195,18 @@ static func consejos(o: MapaNaciones) -> Array:
 				if s.tratar(0, n):
 					Sonido.tocar("unirse"))
 			break
+	for a in rivales:
+		for b in rivales:
+			var k := s.costo_mediar(0, a, b)
+			if a < b and k > 0.0 and k <= yo["dinero"] * 0.5 and (yo["alianza"][a] or yo["alianza"][b]):
+				add.call("mediar%d%d" % [a, b], "trato", "%s y %s pelean y las dos te escuchan. Si haces la paz, te lo agradecen" % [s.nac[a]["corto"], s.nac[b]["corto"]], "Mediar $%d" % k, func(): s.mediar(0, a, b))
+	if s.mes > 24.0 and yo["dinero"] > s.costo_regalo() * 1.6:
+		var cerca := -1
+		for n in rivales:
+			if yo["trato"][n] and not yo["alianza"][n] and s.cumple(0, n) and yo["rel"][n] < s.confianza(0) and s.espera_regalo(0, n) <= 0.0 and (cerca < 0 or yo["rel"][n] > yo["rel"][cerca]):
+				cerca = n
+		if cerca > 0:
+			add.call("acercar%d" % cerca, "corazon", "A %s le falta poco para aliarse contigo: %d de %d de confianza" % [s.nac[cerca]["corto"], yo["rel"][cerca], s.confianza(0)], "Regalar $%d" % s.costo_regalo(), func(): s.regalar(0, cerca))
 	if yo["animo"] < 40.0 and s.mes > 4.0:
 		add.call("animo", "triste", "La gente está triste. Baja los impuestos o consigue bienes", "Economía", o.panel.abrir_economia)
 	if yo["dinero"] > 150.0 + s.mes * 1.2:

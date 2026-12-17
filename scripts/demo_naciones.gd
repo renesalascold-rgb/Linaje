@@ -41,7 +41,7 @@ func _s(n: String, p: Vector2, col := YO, volteado := false) -> void:
 func _draw() -> void:
 	var w := size.x
 	var piso := size.y - 7.0
-	var noche := cual in ["luz", "estrella", "optica", "cohetes"]
+	var noche := cual in ["luz", "optica", "cohetes", "alianza"]
 	draw_rect(Rect2(Vector2.ZERO, size), Color("0a1330") if noche else Color("2b5a7a"))
 	if noche:
 		for i in 16:
@@ -164,11 +164,21 @@ func _draw() -> void:
 					if u > 0.4 + k * 0.02:
 						Cuerpo.px(self, Vector2(m - 26 + fposmod(k * 17.0, 52), piso - 4 - fposmod(k * 7.0, 20)), Color("fff3b0"), 2.0)
 		"cohetes":
-			_cohete(Vector2(m, lerpf(piso - 2, -20, pow(u, 2.2))), 1.0, u > 0.05)
-		"estrella":
-			_s("ciudad_5", Vector2(24, y + 14))
-			_cohete(Vector2(w - 34, lerpf(piso - 2, 6, pow(u, 2.0))), 1.6, u > 0.08)
-			Cuerpo.px(self, Vector2(w - 16, 6), Color("ffffff") if int(_t * 4.0) % 2 else Color("ffd98a"), 3.0)
+			_s("ciudad_3", Vector2(m, y + 4))
+			for k in 3:
+				var g := _t * 0.8 + k * TAU / 3.0
+				var p := Vector2(m + cos(g) * w * 0.42, 12 + sin(g) * 7.0)
+				draw_rect(Rect2((p - Vector2(5, 1)).round(), Vector2(11, 2)), Color("6fb8ff"))
+				Cuerpo.px(self, p - Vector2(1, 2), Color("eafff8"), 4.0)
+				if sin(g) > 0.2:
+					for i in 4:
+						Cuerpo.px(self, p.lerp(Vector2(m, piso - 14), fposmod(_t * 1.5 + i * 0.25, 1.0)), YO)
+		"alianza":
+			_s("ciudad_4", Vector2(26, y + 4))
+			_s("ciudad_4", Vector2(w - 26, y + 4), Color("ffd45e"))
+			for k in 5:
+				var q := fposmod(u + k * 0.2, 1.0)
+				Interfaz.icono(self, Vector2(lerpf(34, w - 42, q), piso - 18 - sin(q * PI) * 12), "corazon" if k % 2 else "trato")
 		"rodador":
 			_pelea("rodador", "canon", y, piso, w)
 		"blindado":
@@ -230,18 +240,3 @@ func _pelea(a: String, b: String, y: float, piso: float, w: float) -> void:
 		Cuerpo.px(self, Vector2(lerpf(x + 8, w - 26, t), piso - 4), Color("fff3b0"), 2.0)
 	elif q >= 0.75 and q < 0.88:
 		Cuerpo.disco(self, Vector2(w - 18, piso - 4), 3.0 + (q - 0.75) * 60.0, Color("ff9a4a"))
-
-
-func _cohete(p: Vector2, k: float, prendido: bool) -> void:
-	var h := roundf(14.0 * k)
-	var a := roundf(3.0 * k)
-	p = p.round()
-	if prendido:
-		for i in 5:
-			Cuerpo.disco(self, p + Vector2(sin(_t * 30.0 + i) * 1.5, 2 + i * 3.0 * k), (4.0 - i * 0.6) * k * 0.7, [Color("fffbe0"), Color("ffd166"), Color("ff9a4a"), Color("ff7a3d"), Color(0.8, 0.8, 0.9, 0.6)][i])
-	Cuerpo.tri(self, p + Vector2(-a * 2, 0), p + Vector2(0, -h * 0.5), p + Vector2(a * 2, 0), OTRO)
-	draw_rect(Rect2(p + Vector2(-a - 1, -h), Vector2(a * 2 + 2, h)), Interfaz.NOCHE)
-	draw_rect(Rect2(p + Vector2(-a, -h), Vector2(a * 2, h)), Color("eafff8"))
-	draw_rect(Rect2(p + Vector2(a - a * 0.7, -h), Vector2(a * 0.7, h)), Color("b4c2e0"))
-	Cuerpo.tri(self, p + Vector2(-a, -h), p + Vector2(0, -h - a * 2), p + Vector2(a, -h), YO)
-	Cuerpo.disco(self, p + Vector2(0, -h * 0.62), maxf(a * 0.5, 1.0), Color("4a6a94"))
