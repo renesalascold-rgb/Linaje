@@ -107,6 +107,22 @@ func _ready() -> void:
 	f.close()
 	ok(not Especie.cargar(), "un archivo dañado no truena")
 
+	print("Dificultad")
+	Especie.nueva(3)
+	ok(Especie.prob_alfa() == 0.0, "sin alfas al empezar")
+	Especie.generacion = 10
+	var alfas_bien := Especie.prob_alfa() > 0.3
+	for i in 40:
+		var al := Ser.new(Datos.FAUNA[0][4], Vector2.ZERO)
+		al.volver_alfa(Especie.radio())
+		alfas_bien = alfas_bien and Especie.radio() < al.radio * 0.95 and not Especie.puede_comer(al.radio)
+	ok(alfas_bien, "un alfa siempre amenaza a una especie grande")
+	for m in Datos.MUTACIONES.keys() + Datos.DONES.keys():
+		var de := Demostracion.crear(m, Especie.genes, Especie.genes, Vector2(92, 54))
+		alfas_bien = alfas_bien and de.has_method("_" + m)
+		de.free()
+	ok(alfas_bien, "cada mutación y cada don tiene su animación")
+
 	print("Partida")
 	Especie.nueva(21)
 	await abrir()

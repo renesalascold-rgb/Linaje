@@ -88,6 +88,14 @@ func alcance() -> float:
 func dano_recibido(d: float) -> float:
 	return d * (1.0 - 0.22 * nivel("coraza"))
 
+func hambre() -> float:
+	return Datos.HAMBRE + Datos.HAMBRE_POR_GENERACION * (generacion - 1)
+
+func prob_alfa() -> float:
+	if generacion < Datos.ALFA_DESDE:
+		return 0.0
+	return minf(Datos.ALFA_PROB + Datos.ALFA_PROB_POR_GENERACION * (generacion - Datos.ALFA_DESDE), Datos.ALFA_PROB_MAX)
+
 func factor_deteccion() -> float:
 	return 1.0 - 0.2 * nivel("sombra")
 

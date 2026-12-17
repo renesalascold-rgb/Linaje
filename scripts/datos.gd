@@ -108,4 +108,15 @@ const IMPULSO := 2.1            ## Cuántas veces más rápido al impulsarse
 const ALIENTO_BASE := 1.3       ## Segundos de impulso
 const META_INICIAL := 24.0      ## Comida para la primera evolución
 const META_FACTOR := 1.46       ## Cuánto crece esa meta por generación
+
+# --- Dificultad ---
+const HAMBRE := 0.5             ## Luz que se pierde por segundo
+const HAMBRE_POR_GENERACION := 0.06
+const DANO_BASE := 15.0         ## Daño de una mordida...
+const DANO_POR_RADIO := 1.6     ## ...más esto por cada pixel de radio del cazador
+const ALFA_DESDE := 4           ## Generación en la que aparecen los alfas
+const ALFA_PROB := 0.16         ## Probabilidad de que un cazador sea alfa; sube con cada generación
+const ALFA_PROB_POR_GENERACION := 0.04
+const ALFA_PROB_MAX := 0.5
+const ALFA_TAMANO := [1.12, 1.38] ## Cuántas veces más grande que tú
 const GENERACION_FINAL := 8     ## Con las 4 fuentes y esta generación se completa la etapa

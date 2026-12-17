@@ -181,7 +181,7 @@ func _mover_jugador(delta: float) -> void:
 	pos = mundo.corregir(pos, minf(radio, 11.0))
 	cuerpo.mover(pos, dir, delta, velocidad.length())
 	# Luz: baja muy despacio; los simbiontes la reponen.
-	var v := -0.45 + 0.75 * Especie.nivel("simbiontes")
+	var v := -Especie.hambre() + 0.75 * Especie.nivel("simbiontes")
 	Especie.vida = clampf(Especie.vida + v * delta, 0.0, Especie.vida_max())
 	if Especie.vida <= 0.0:
 		_morir()
@@ -270,7 +270,7 @@ func _contactos(_delta: float) -> void:
 			if e.boca().distance_to(pos) < e.radio * 0.9 + radio:
 				e.espera_mordida = 1.4
 				e.mordio = true
-				_danar(12.0 + e.radio * 1.3, e.pos)
+				_danar(Datos.DANO_BASE + e.radio * Datos.DANO_POR_RADIO, e.pos)
 				Especie.anotar("golpe")
 				if Especie.nivel("espinas") > 0:
 					_herir(e, 22.0 * Especie.nivel("espinas"))
@@ -488,7 +488,7 @@ func _poblar(a: float, b: float) -> void:
 		cazadores += int(e.modo == "cazador")
 		medusas += int(e.modo == "medusa")
 		antiguo = antiguo or e.fantasma
-	if z == 3 and not antiguo and p.y > Mundo.ALTO_ZONA * 3 + 350 and randf() < 0.05:
+	if z == 3 and not antiguo and p.y > Mundo.ALTO_ZONA * 3 + 350 and randf() < 0.10:
 		var g := Ser.new(Datos.ANTIGUO, pos + Vector2.from_angle(randf() * TAU) * 390.0)
 		g.fantasma = true
 		g.vida = 900.0
@@ -511,7 +511,11 @@ func _poblar(a: float, b: float) -> void:
 			for i in d.get("grupo", 1):
 				var q: Vector2 = p + (_azar(22.0) if i > 0 else Vector2.ZERO)
 				if mundo.roca_en(q) < 0.45:
-					seres.append(Ser.new(d, q, _grupos))
+					var s := Ser.new(d, q, _grupos)
+					if d["modo"] == "cazador" and randf() < Especie.prob_alfa():
+						s.volver_alfa(radio)
+						primera_vez.emit("alfa")
+					seres.append(s)
 			return
 
 

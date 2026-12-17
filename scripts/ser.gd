@@ -18,7 +18,8 @@ var miedo := 0.0
 var presa: Ser = null
 var tras_jugador := false
 var mordio := false               ## Alcanzó a morder al jugador en esta persecución
-var fuerza := 4.0                 ## Segundos que aguanta persiguiendo
+var alfa := false                 ## Crece a la par del jugador: siempre es peligroso
+var fuerza := 4.8                 ## Segundos que aguanta persiguiendo
 var descanso := 0.0
 var pensar := 0.0
 var espera_mordida := 0.0
@@ -40,6 +41,18 @@ func _init(dt: Dictionary, p: Vector2, g := 0) -> void:
 	genes["tono"] = fposmod(genes["tono"] + randf_range(-0.025, 0.025), 1.0)
 	cuerpo = Cuerpo.new(genes, radio, p, dir)
 	pensar = randf() * 0.2
+
+
+func volver_alfa(r_jugador: float) -> void:
+	alfa = true
+	radio = maxf(radio, minf(r_jugador, Datos.RADIO_MAX) * randf_range(Datos.ALFA_TAMANO[0], Datos.ALFA_TAMANO[1]))
+	vel = maxf(vel, Especie.velocidad() * 0.86)
+	vida = radio * 10.0
+	var g: Dictionary = cuerpo.genes
+	g["alfa"] = 1
+	g["espinas"] = int(g.get("espinas", 0)) + 1
+	cuerpo.cambiar(g, radio)
+	cuerpo.colocar(pos, dir)
 
 
 func razonar(o: Oceano) -> void:
@@ -144,8 +157,8 @@ func soltar(o: Oceano) -> void:
 		o.escapo(self)
 	tras_jugador = false
 	presa = null
-	descanso = randf_range(2.5, 4.5)
-	fuerza = randf_range(3.2, 4.6)
+	descanso = randf_range(2.0, 3.6)
+	fuerza = randf_range(4.0, 5.6)
 
 
 func _evitar_roca(o: Oceano) -> void:

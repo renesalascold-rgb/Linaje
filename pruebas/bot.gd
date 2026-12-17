@@ -6,6 +6,7 @@ extends Node
 var o: Oceano
 var partidas := 3
 var minutos := 12.0
+var hasta := 0                        ## Si se da, sigue hasta esa generación aunque complete la etapa
 var _plan := 0.0
 var _meta_p := Vector2.INF
 var _atasco := 0.0
@@ -23,6 +24,8 @@ func _ready() -> void:
 			partidas = int(a.trim_prefix("partidas="))
 		if a.begins_with("minutos="):
 			minutos = float(a.trim_prefix("minutos="))
+		if a.begins_with("hasta="):
+			hasta = int(a.trim_prefix("hasta="))
 		mostrar = mostrar or a == "mostrar=1"
 	Especie.ajustes = {"sonido": mostrar, "musica": mostrar, "vibrar": false}
 	for n in partidas:
@@ -34,7 +37,7 @@ func _ready() -> void:
 		var gen := 1
 		var linea := PackedStringArray()
 		var peor := 0.0
-		while o.tiempo < minutos * 60.0 and not Especie.terminada:
+		while o.tiempo < minutos * 60.0 and not (Especie.terminada and Especie.generacion >= hasta):
 			await get_tree().process_frame
 			if o.hud.abierta():
 				_ver += 1.0 / 30.0
@@ -49,7 +52,7 @@ func _ready() -> void:
 			peor = maxf(peor, Time.get_ticks_usec() - t0)
 			if Especie.generacion != gen:
 				gen = Especie.generacion
-				linea.append("G%d %d:%02d" % [gen, int(o.tiempo / 60), int(o.tiempo) % 60])
+				linea.append("G%d %d:%02d †%d" % [gen, int(o.tiempo / 60), int(o.tiempo) % 60, Especie.muertes])
 		var f := 0
 		for x in Especie.fuentes:
 			f += int(x)

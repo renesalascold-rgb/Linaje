@@ -24,6 +24,7 @@ Casi todo está en `scripts/datos.gd`:
 | Seres: tamaño, color, velocidad, qué tan comunes | `FAUNA` |
 | Textos y origen de las mutaciones | `MUTACIONES` |
 | Colores y nombres de las zonas | `ZONAS` |
+| Qué tan difícil es: hambre, daño, alfas | sección Dificultad |
 | Qué costumbre pesa más | `PESOS` |
 
 Los seres se dibujan con código a partir de sus genes (`scripts/cuerpo.gd`): para crear uno, agrega una línea en `FAUNA`.

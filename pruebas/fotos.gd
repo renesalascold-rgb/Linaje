@@ -90,6 +90,21 @@ func _ready() -> void:
 			o.entrada = Vector2(1, -0.5)
 			await pasar(3.0)
 			await foto("08_zona_%d" % z)
+	o.seres.clear()
+	for k in 3:
+		var al := Ser.new(Datos.FAUNA[3][2 + (k % 2) * 2], o.pos + Vector2(70 - k * 60, 45 - k * 40))
+		al.volver_alfa(o.radio)
+		o.seres.append(al)
+	await pasar(0.4)
+	await foto("08b_alfas")
+	Especie.costumbres = {"caza": 31, "pasto": 12, "huida": 3, "golpe": 6, "viaje": 3, "nado": 5}
+	o.lista = true
+	o.hud.abrir_evolucion()
+	for k in 3:
+		await pasar(0.8)
+		await foto("08c_evolucion10_%d" % k)
+	o.hud.cerrar()
+	o.lista = false
 	o.hud.abrir_pausa()
 	await pasar(0.4)
 	await foto("09_pausa")

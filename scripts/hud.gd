@@ -58,12 +58,13 @@ func avisar(t: String, dura := 3.5) -> void:
 
 
 func _primera(clave: String) -> void:
-	if _vistos.has(clave) or (Especie.generacion > 2 and clave != "antiguo"):
+	if _vistos.has(clave) or (Especie.generacion > 2 and not clave in ["antiguo", "alfa"]):
 		return
 	_vistos[clave] = true
 	match clave:
 		"peligro": avisar("¡Te persiguen! Impúlsate para escapar", 4.5)
 		"presa": avisar("Punto verde: te lo puedes comer", 4.0)
+		"alfa": avisar("Hay un alfa cerca: ojos rojos, siempre más grande que tú", 5.0)
 		"antiguo": avisar("Algo enorme se mueve en lo profundo", 5.0)
 
 
@@ -176,7 +177,7 @@ func abrir_evolucion() -> void:
 	if ops.is_empty():                       # Ya tiene todo: solo crece
 		o.evolucionar({"mutacion": "corazon", "costumbre": ""})
 		return
-	var v := _abrir(5)
+	var v := _abrir(3)
 	v.add_child(Interfaz.rotulo("Nace la generación %d" % (Especie.generacion + 1), Interfaz.ACENTO, 16))
 	v.add_child(Interfaz.rotulo("Tu forma de vivir decidió qué puede cambiar. Elige una:", Interfaz.SUAVE))
 	var h := HBoxContainer.new()
@@ -191,7 +192,7 @@ func _tarjeta(op: Dictionary) -> Control:
 	var m: Dictionary = Datos.MUTACIONES[op["mutacion"]]
 	var niv := Especie.nivel(op["mutacion"])
 	var b := Interfaz.boton("", func(): _elegir(op))
-	b.custom_minimum_size = Vector2(98, 118)
+	b.custom_minimum_size = Vector2(100, 128)
 	var c := VBoxContainer.new()
 	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	c.offset_left = 4
@@ -201,7 +202,7 @@ func _tarjeta(op: Dictionary) -> Control:
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	c.add_theme_constant_override("separation", 1)
 	b.add_child(c)
-	c.add_child(Retrato.crear(Especie.genes_con(op), maxf(Especie.radio() + 1.0, 7.0), Vector2(90, 44)))
+	c.add_child(Demostracion.crear(op["mutacion"], Especie.genes, Especie.genes_con(op), Vector2(92, 54)))
 	c.add_child(Interfaz.rotulo(m["nombre"] + ("" if niv == 0 else " " + "I".repeat(niv + 1)), Interfaz.TINTA))
 	c.add_child(Interfaz.rotulo(m["efecto"], Interfaz.ACENTO, 8, true, 90))
 	var r := Interfaz.rotulo(Especie.porque(op["costumbre"]), Interfaz.SUAVE, 8, true, 90)
@@ -232,7 +233,7 @@ func _en_fuente(z: int) -> void:
 	var v := _abrir()
 	var dt: Dictionary = Datos.DONES[d]
 	v.add_child(Interfaz.rotulo("Fuente: " + Datos.ZONAS[z]["nombre"], Interfaz.SUAVE))
-	v.add_child(_icono_don(d))
+	v.add_child(_centrado(Demostracion.crear(d, Especie.genes, Especie.genes, Vector2(140, 56))))
 	v.add_child(Interfaz.rotulo(dt["nombre"], dt["color"], 16))
 	v.add_child(Interfaz.rotulo(dt["efecto"]))
 	if Especie.don == "":
@@ -248,13 +249,6 @@ func _tomar(d: String) -> void:
 	Especie.guardar()
 	cerrar()
 	avisar(Datos.DONES[d]["nombre"] + ": úsalo con el botón nuevo")
-
-
-func _icono_don(d: String) -> Control:
-	var c := Control.new()
-	c.custom_minimum_size = Vector2(40, 30)
-	c.draw.connect(func(): Controles.dibujar_don(c, c.size * 0.5, d, Datos.DONES[d]["color"]))
-	return c
 
 
 func abrir_muerte() -> void:

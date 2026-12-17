@@ -196,6 +196,8 @@ func boca_en() -> Vector2:
 func dibujar_halo(ci: CanvasItem) -> void:
 	var c := c_brillo.lerp(c_luz, 0.4)
 	var late := 0.85 + 0.15 * sin(fase * 0.5)
+	if gen("alfa") > 0:
+		c = Color("ff3b3b")
 	Cuerpo.halo(ci, puntos[puntos.size() / 3], radio * 2.6 + 4.0, Color(c, 0.26 * brillo * late))
 	if gen("linterna") > 0:
 		Cuerpo.halo(ci, _punta_linterna(), 8.0 + radio * 0.7 * gen("linterna"), Color(c_brillo, 0.5 * brillo * late))
@@ -403,7 +405,7 @@ func _ojos(ci: CanvasItem, cab: Vector2, contorno: Color) -> void:
 		var p := cab + dir * radio * (0.38 - 0.45 * j) + l * radio * (0.22 + 0.16 * j)
 		if radio >= 3.0:
 			Cuerpo.disco(ci, p, r * f + 1.0, contorno)
-		Cuerpo.disco(ci, p, r * f, Color("f6fff2"))
+		Cuerpo.disco(ci, p, r * f, Color("ff4a4a") if gen("alfa") > 0 else Color("f6fff2"))
 		if radio >= 3.0:
 			Cuerpo.disco(ci, p + dir * r * 0.35, r * f * 0.5, Color("0b0d1a"))
 	if boca > 0.15 and radio >= 4.0:
