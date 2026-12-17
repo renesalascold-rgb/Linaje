@@ -158,7 +158,7 @@ func _dibujar() -> void:
 			col = Color("ff9ad8")
 			_barra_centro(c, v, madre[0]["vida"] / madre[0]["max"], Color("ff9ad8"))
 		else:
-			arriba = {"polillas": "Polillas", "remoras": "Rémoras", "guardias": "Guardias"}.get(o.v.que_hay, "") + ": %d" % o.v.vivos()
+			arriba = {"remoras": "Rémoras", "guardias": "Guardias"}.get(o.v.que_hay, "Polillas") + ": %d" % o.v.vivos()
 			col = Color("ffb0c8")
 	elif e["plaga"] > 0.0 and g.viva(g.aqui):
 		arriba = "Luz de %s: %d%%" % [e["nombre"], e["luz"]]

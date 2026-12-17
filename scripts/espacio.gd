@@ -620,7 +620,7 @@ func _dibujar_enemigo(c: Node2D, e: Dictionary) -> void:
 		"polilla": CuerpoNave.polilla(c, p, e["dir"], f, 5.0, gol, false, e["aturdido"] > 0.0)
 		"escupidora": CuerpoNave.polilla(c, p, e["dir"], f * 0.7, 8.0, gol, true, e["aturdido"] > 0.0)
 		"capullo": CuerpoNave.capullo(c, p, f, e["vida"] / e["max"], gol)
-		"madre": CuerpoNave.madre(c, p, e["dir"], tiempo, gol, 1.0 - e["vida"] / e["max"])
+		"madre": CuerpoNave.madre(c, p, e["dir"], tiempo, gol * 0.35, 1.0 - e["vida"] / e["max"])
 		"remora": CuerpoNave.nave(c, p, e["dir"], f, Color("c07a4a"), gol, 0)
 		"guardia":
 			var d: int = g.estrellas[g.aqui]["dueno"]
