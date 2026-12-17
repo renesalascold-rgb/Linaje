@@ -8,11 +8,11 @@ const MAPA := Vector2(560, 360)
 const SEPARA := 44.0                ## Distancia mínima entre estrellas
 
 # --- La Penumbra: polillas que se comen la luz de las estrellas ---
-const PLAGA_CRECE := 0.16           ## Cuánto crece por ciclo en una estrella sin defensa
-const PLAGA_COME := 0.48            ## Luz que pierde la estrella por ciclo y por punto de plaga
+const PLAGA_CRECE := 0.14           ## Cuánto crece por ciclo en una estrella sin defensa
+const PLAGA_COME := 0.40            ## Luz que pierde la estrella por ciclo y por punto de plaga
 const PLAGA_MAX := 10.0
-const PLAGA_BROTA := 17.0           ## Ciclos entre un brote nuevo y otro
-const PLAGA_BROTA_MIN := 8.0
+const PLAGA_BROTA := 14.0           ## Ciclos entre un brote nuevo y otro
+const PLAGA_BROTA_MIN := 7.0
 const PLAGA_GRACIA := 26.0          ## Antes de esto no salen de su nido
 const PLAGA_CERCA := 30.0           ## Antes de estos ciclos extra no llegan a tu estrella
 
@@ -68,7 +68,7 @@ const PARTES := {
 	"bodega": {"nombre": "Buche", "que": ["Llevas más carga"], "valor": [10, 18, 28, 40], "dato": "%d de carga"},
 	"antena": {"nombre": "Antenas", "que": ["Ves polillas, precios y mundos desde más lejos"], "valor": [95, 150, 215, 320], "dato": "ve hasta %d"},
 }
-const COSTO_PARTE := [{"lumen": 85, "metal": 4, "cristal": 0}, {"lumen": 200, "metal": 8, "cristal": 3}, {"lumen": 420, "metal": 12, "cristal": 8}]
+const COSTO_PARTE := [{"lumen": 75, "metal": 4, "cristal": 0}, {"lumen": 170, "metal": 7, "cristal": 2}, {"lumen": 340, "metal": 10, "cristal": 6}]
 const ENERGIA := [100.0, 125.0, 155.0, 190.0]
 const GASTO_SALTO := 0.42           ## Luz por cada unidad de distancia en el mapa
 
@@ -82,12 +82,12 @@ const PUEBLOS := [
 ]
 
 const ENEMIGOS := {
-	"polilla": {"vida": 12.0, "vel": 74.0, "dano": 4.0, "radio": 5.0, "lumen": 2},
-	"escupidora": {"vida": 26.0, "vel": 50.0, "dano": 5.0, "radio": 7.0, "lumen": 5},
-	"capullo": {"vida": 70.0, "vel": 0.0, "dano": 0.0, "radio": 9.0, "lumen": 14},
-	"madre": {"vida": 560.0, "vel": 30.0, "dano": 10.0, "radio": 22.0, "lumen": 180},
-	"remora": {"vida": 34.0, "vel": 70.0, "dano": 5.0, "radio": 7.0, "lumen": 9},
-	"guardia": {"vida": 48.0, "vel": 66.0, "dano": 6.0, "radio": 7.0, "lumen": 4},
+	"polilla": {"vida": 14.0, "vel": 78.0, "dano": 6.0, "radio": 5.0, "lumen": 2},
+	"escupidora": {"vida": 30.0, "vel": 52.0, "dano": 8.0, "radio": 7.0, "lumen": 5},
+	"capullo": {"vida": 90.0, "vel": 0.0, "dano": 0.0, "radio": 9.0, "lumen": 14},
+	"madre": {"vida": 900.0, "vel": 34.0, "dano": 14.0, "radio": 22.0, "lumen": 180},
+	"remora": {"vida": 40.0, "vel": 76.0, "dano": 8.0, "radio": 7.0, "lumen": 9},
+	"guardia": {"vida": 56.0, "vel": 72.0, "dano": 9.0, "radio": 7.0, "lumen": 4},
 	"roca": {"vida": 18.0, "vel": 0.0, "dano": 6.0, "radio": 7.0, "lumen": 0},
 }
 
@@ -106,9 +106,9 @@ const RASTROS := [
 	{"clave": "jardin", "nombre": "El Jardín", "pista": "El Jardín está en %s. Ve cuando te sientas lista",
 		"hallazgo": "No hay nadie. Solo un surco recién abierto y tus herramientas. El sembrador siempre fue el que llegaba."},
 ]
-const PRECIO_CANCION := 380
-const REL_CANCION := 42.0
-const HAB_DORMIDA := 70.0
+const PRECIO_CANCION := 300
+const REL_CANCION := 36.0
+const HAB_DORMIDA := 64.0
 
 ## Expediciones a ruinas: en cada paso una salida usa lo que tu especie ya sabe hacer.
 const RUINAS := [

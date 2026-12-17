@@ -475,7 +475,7 @@ func _penumbra() -> void:
 			continue                               # El nido no se apaga: es su casa
 		var freno := 0.0
 		if e["dueno"] >= 0:
-			freno = D.PUEBLOS[e["dueno"]]["defensa"] * 0.028
+			freno = D.PUEBLOS[e["dueno"]]["defensa"] * 0.034
 		elif hay_faro(s):
 			freno = 0.30
 		e["plaga"] = clampf(e["plaga"] + D.PLAGA_CRECE - freno, 0.0, D.PLAGA_MAX)
@@ -514,8 +514,8 @@ func _apagar(s: int) -> void:
 	if estrellas[s]["vista"]:
 		aviso.emit("%s se apagó" % e["nombre"], s, e["dueno"] == TU)
 	# Sin luz que comer, las polillas buscan otra estrella
-	for q in _blancos(s).slice(0, 2 if p > 6.0 else 1):
-		_infestar(q, maxf(p * 0.45, 1.5))
+	for q in _blancos(s).slice(0, 1):
+		_infestar(q, maxf(p * 0.5, 1.5))
 
 
 func _mudar_cancion() -> void:
@@ -529,7 +529,7 @@ func _mudar_cancion() -> void:
 
 
 func _blancos(s: int) -> Array:
-	return _cercanas(s).filter(func(q): return viva(q) and estrellas[q]["plaga"] <= 0.0 and q != jardin and not estrellas[q]["nido"] and not (q == casa and ciclo < D.PLAGA_GRACIA + D.PLAGA_CERCA))
+	return _cercanas(s).filter(func(q): return viva(q) and estrellas[q]["plaga"] <= 0.0 and q != jardin and not estrellas[q]["nido"] and not (q == rastros[3]["estrella"] and not rastros[3]["hallado"]) and not (q == casa and ciclo < D.PLAGA_GRACIA + D.PLAGA_CERCA))
 
 
 func _brotar() -> void:
@@ -736,6 +736,16 @@ func mejorar(p: String) -> bool:
 	_ver_cerca()
 	return true
 
+func costo_reparar() -> int:
+	return ceili((vida_max() - nave["vida"]) * 0.45)
+
+func reparar() -> bool:
+	var k := costo_reparar()
+	if k <= 0 or not tiene_puerto(aqui) or not pagar({"lumen": k}):
+		return false
+	nave["vida"] = vida_max()
+	return true
+
 func escoltas_max() -> int:
 	var n := 0
 	for c in colonias():
@@ -893,9 +903,9 @@ func hallar(k: int) -> void:
 		2, 3:
 			if rastros[2]["hallado"] and rastros[3]["hallado"]:
 				rastros[4]["visto"] = true
-		4:
-			rastros[5]["visto"] = true
-			estrellas[jardin]["oculta"] = false
+	if range(5).all(func(i): return rastros[i]["hallado"]):      # El mapa de las alas solo se entiende con lo demás
+		rastros[5]["visto"] = true
+		estrellas[jardin]["oculta"] = false
 	for r in rastros:
 		if r["visto"]:
 			estrellas[r["estrella"]]["vista"] = true
