@@ -44,6 +44,7 @@ func _ready() -> void:
 	Especie.tribu = {"clanes": [{"estado": "aliado"}, {"estado": "aliado"}, {"estado": "dominado"}, {"estado": "libre"}, {"estado": "aliado"}, {"estado": "aliado"}, {"estado": "dominado"}], "tradiciones": {"canto": 2}}
 	Especie.fundar_ciudad()
 	o = load("res://escenas/naciones.tscn").instantiate()
+	o.hechos["guia_tropas"] = true
 	add_child(o)
 	await pasar(0.8)
 	await foto("n01_inicio")

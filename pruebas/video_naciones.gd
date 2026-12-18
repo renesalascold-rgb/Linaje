@@ -90,6 +90,7 @@ func _ready() -> void:
 	Especie.tribu = {"clanes": [{"estado": "aliado"}, {"estado": "aliado"}, {"estado": "dominado"}, {"estado": "libre"}, {"estado": "aliado"}, {"estado": "aliado"}, {"estado": "dominado"}], "tradiciones": {"canto": 2}}
 	Especie.fundar_ciudad()
 	o = load("res://escenas/naciones.tscn").instantiate()
+	o.hechos["guia_tropas"] = true
 	add_child(o)
 	var capa := CanvasLayer.new()
 	capa.layer = 50
@@ -124,7 +125,9 @@ func _ready() -> void:
 		await boton("Invertir")
 		await esperar(0.4)
 	await boton("X")
-	await boton("Cerca")
+	await boton("+")
+	await esperar(0.3)
+	await boton("+")
 	await esperar(2.5)
 	correr(44)
 	o.centrar(o.c.lugares[cap])
@@ -142,7 +145,9 @@ func _ready() -> void:
 	await esperar(1.6)
 	o.panel.cerrar()
 	await esperar(0.4)
-	await boton("Lejos")
+	await boton("-")
+	await esperar(0.3)
+	await boton("-")
 	await esperar(0.8)
 	correr(50)
 	await esperar(3.0)

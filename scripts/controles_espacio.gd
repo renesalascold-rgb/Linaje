@@ -90,6 +90,8 @@ func _tocar(i: int, p: Vector2) -> void:
 		pausa.emit()
 	elif r_mapa().grow(3).has_point(p):
 		mapa.emit()
+	elif o.panel.toca_recursos(p):
+		o.panel.abrir_recursos()
 	elif o.panel.toca_tarjeta(p):
 		return
 	elif o.cerca >= 0 and r_bajar().grow(4).has_point(p):

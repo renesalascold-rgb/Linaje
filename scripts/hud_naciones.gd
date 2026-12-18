@@ -51,8 +51,12 @@ func _ready() -> void:
 		b.custom_minimum_size.x = 59 if x[0] == "economia" else 57
 		_b[x[0]] = b
 		_abajo.add_child(b)
-	_b["lupa"] = _boton_icono("Cerca", "lupa", _acercar)
+	_b["lupa"] = _boton_icono("+", "lupa", _acercar)
+	_b["lupa"].custom_minimum_size.x = 29
 	add_child(_b["lupa"])
+	_b["alejar"] = _boton_icono("-", "lupa", _alejar)
+	_b["alejar"].custom_minimum_size.x = 29
+	add_child(_b["alejar"])
 	_b["pausa"] = Interfaz.boton("II", abrir_pausa, false, 22)
 	_b["vel"] = Interfaz.boton(">", _velocidad, false, 30)
 	add_child(_b["vel"])
@@ -78,6 +82,17 @@ func _ready() -> void:
 	o.acabo.connect(_al_acabar)
 	if o.s.mes < 0.5 and o.practica == null:
 		avisar("Tu aldea ya es una ciudad. Afuera hay otras cinco naciones", 6.0)
+	if o.practica == null and not o.hechos.has("guia_tropas") and not o.has_meta("bot"):
+		await get_tree().create_timer(1.5, false).timeout
+		if not o.hechos.has("guia_tropas") and not o.has_meta("bot") and _cual == "":
+			guia_tropas()
+
+
+## La guía corta de tropas y zoom: sale una vez, y desde la pausa se puede volver a ver.
+func guia_tropas() -> void:
+	o.hechos["guia_tropas"] = true
+	o.modo = ""
+	add_child(Guia.crear(D.GUIA_TROPAS))
 
 
 func _boton_icono(t: String, ic: String, f: Callable) -> Button:
@@ -109,13 +124,16 @@ func _process(delta: float) -> void:
 	_b["pausa"].position = Vector2(v.x - 26 - margen.y, 4)
 	_b["vel"].position = Vector2(v.x - 59 - margen.y, 4)
 	_b["vel"].text = ">".repeat(o.ritmo) if o.ritmo > 0 else "ALTO"
-	_b["lupa"].position = Vector2(v.x - 64 - margen.y, v.y - ALTO_BOTON - 4)
-	_b["lupa"].get_meta("rotulo").text = "Cerca" if o.esc > 1.5 else "Lejos"
+	_b["lupa"].position = Vector2(v.x - 33 - margen.y, v.y - ALTO_BOTON - 4)
+	_b["alejar"].position = Vector2(v.x - 64 - margen.y, v.y - ALTO_BOTON - 4)
+	_b["lupa"].disabled = o.esc <= 1.0
+	_b["alejar"].disabled = o.esc >= MapaNaciones.LEJOS
 	var lado := _cual in ["region", "construir", "vehiculos"]
 	var limpio: bool = not _velo.visible and not o.congelado
 	var normal: bool = limpio and o.practica == null
 	_abajo.visible = normal and not (lado and v.x < 400.0) and o.modo == ""
 	_b["lupa"].visible = normal and not lado and o.modo != "arrastrar"
+	_b["alejar"].visible = _b["lupa"].visible
 	_b["pausa"].visible = normal and not (lado and _tapa) and o.modo != "arrastrar"
 	_b["vel"].visible = _b["pausa"].visible
 	_salir_b.visible = limpio and o.practica != null
@@ -527,8 +545,11 @@ func mover_desde(r: int) -> void:
 	o.mitad = false
 	o.modo = "mover"
 	o.elegida = -1
-	if o.esc < 1.5:
-		o.acercar(false)
+	if o.esc < 1.5:                               # Desde media altura se ven los destinos cercanos
+		o.esc = 2.0
+		o._cambio = 0.6
+		o.centrar(o.c.lugares[r])
+	Sonido.tocar("toque", 1.2)
 
 
 func preguntar_guerra(n: int, despues: Callable) -> void:
@@ -680,8 +701,11 @@ func _velocidad() -> void:
 
 
 func _acercar() -> void:
-	var p: Vector2 = o.c.lugares[o.elegida] if o.elegida >= 0 else o._cam_f
-	o.acercar(o.esc > 1.5, p if o.esc > 1.5 else Vector2.INF)
+	o.zoom_paso(true, o.a_pantalla(o.c.lugares[o.elegida]) if o.elegida >= 0 and o.en_vista(o.c.lugares[o.elegida], -10.0) else Vector2.INF)
+
+
+func _alejar() -> void:
+	o.zoom_paso(false)
 
 
 func sprite(c: Control, n: String, p: Vector2, col: Color) -> void:
@@ -1412,6 +1436,7 @@ func abrir_pausa() -> void:
 	_fila(v, [Interfaz.boton("Ver linaje", _ver_linaje, false, 70), Interfaz.boton("Seguir", cerrar, true, 70), Interfaz.boton("Salir", _al_menu, false, 70)], 6)
 	_fila(v, [_interruptor("Sonido", "sonido"), _interruptor("Música", "musica"), _interruptor("Vibrar", "vibrar")], 6)
 	_fila(v, [Interfaz.boton("Practicar con tropas", o.ir_a_practica, false, 109), _interruptor("Consejos", "consejos", 103)], 6)
+	_fila(v, [Interfaz.boton("Guía: tropas y zoom", guia_tropas, false, 218)], 6)
 
 
 func _interruptor(t: String, k: String, ancho := 70) -> Button:

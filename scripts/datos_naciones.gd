@@ -2,6 +2,12 @@ class_name DatosNaciones
 extends RefCounted
 ## Números y textos de la etapa de las naciones. Todo se mide por mes de juego.
 
+## La guía de tropas y zoom (dibujos en Guia).
+const GUIA_TROPAS := [
+	{"t": "Mover tus tropas", "x": "Toca tu banderita (la de borde claro) y luego la región a donde van. También puedes arrastrarla hasta allá.", "d": "tropas"},
+	{"t": "Acercar y alejar", "x": "Con dos dedos: sepáralos para acercarte y júntalos para alejarte. También con los botones + y - de abajo.", "d": "zoom"},
+]
+
 const SEG_MES := 5.0                ## Segundos reales que dura un mes a velocidad normal
 const N_REGIONES := 34
 const REL_ALIANZA := 50.0           ## Relación mínima para aliarse

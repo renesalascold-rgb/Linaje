@@ -58,6 +58,20 @@ func _ready() -> void:
 	o.bajar(k)
 	await pasar(0.6)
 	await foto("e07_mercado")
+	o.panel.abrir_mini("regatear", "regateo")
+	o.panel._mini.empezar()
+	await pasar(0.8)
+	o.panel._mini._marcar(true)
+	await pasar(0.6)
+	o.panel._mini._marcar(true)
+	await pasar(0.2)
+	await foto("n10_regatear")
+	o.panel._mini.resolver(2)
+	await pasar(0.3)
+	await foto("n11_regatear_premio")
+	o.panel.buscar_boton("Seguir").pressed.emit()
+	await pasar(0.4)
+	await foto("n12_mercado_trato")
 	o.panel._pestana_ver("hablar")
 	await pasar(0.5)
 	await foto("e08_hablar")
@@ -77,7 +91,87 @@ func _ready() -> void:
 	o.panel._pestana_ver("cuidar")
 	await pasar(0.6)
 	await foto("e11_cuidar")
+	# Lo nuevo: guías, recursos, ficha de los mundos y minijuegos
+	o.panel._pestana_ver("colonia")
+	o.set_meta("guia", true)
+	o.panel.guia("colonia", true)
+	await pasar(0.6)
+	await foto("n03_guia_colonia")
+	o.panel._guia.cerrar()
+	o.remove_meta("guia")
+	await pasar(0.1)
+	o.panel.abrir_mini("ritmo", "impulso")
+	await pasar(0.3)
+	o.panel._mini.empezar()
+	await pasar(1.0)
+	o.panel._mini._marcar(true)
+	await pasar(0.6)
+	o.panel._mini._marcar(false)
+	await pasar(0.2)
+	await foto("n04_ritmo")
+	o.panel._mini.resolver(4)
+	await pasar(0.3)
+	await foto("n05_premio")
+	o.panel.cerrar()
 	o.panel._despegar()
+	for q in g.estrellas.size():                   # Un mundo libre con rasgo, para recoger y excavar
+		var hecho := false
+		for i in g.estrellas[q]["planetas"].size():
+			var pl: Dictionary = g.estrellas[q]["planetas"][i]
+			if not hecho and q != g.casa and pl["pueblo"] < 0 and pl["tipo"] in ["rocoso", "volcan", "desierto"] and g.rasgo_mundo(pl) != "":
+				g.aqui = q
+				o._llegar(Vector2(60, 0))
+				o.bajar(i)
+				o.panel._pestana_ver("recoger")
+				hecho = true
+		if hecho:
+			break
+	await pasar(0.6)
+	await foto("n06_recoger")
+	o.panel.abrir_mini("excavar", "mini")
+	await pasar(0.4)
+	await foto("n07_excavar_listo")
+	o.panel._mini.empezar()
+	await pasar(2.6)
+	o.panel._mini._tocar(o.panel._mini._cosas[0]["p"] if not o.panel._mini._cosas.is_empty() else Vector2.ZERO)
+	await pasar(0.15)
+	await foto("n08_excavar")
+	o.panel.cerrar()
+	o.panel._despegar()
+	for q in g.estrellas.size():
+		var hecho := false
+		for i in g.estrellas[q]["planetas"].size():
+			if not hecho and g.estrellas[q]["planetas"][i]["tipo"] == "gas" and g.estrellas[q]["planetas"][i]["pueblo"] < 0:
+				g.aqui = q
+				o._llegar(Vector2(60, 0))
+				o.bajar(i)
+				o.panel._pestana_ver("recoger")
+				hecho = true
+		if hecho:
+			break
+	o.panel.abrir_mini("atrapar", "mini")
+	o.panel._mini.empezar()
+	await pasar(3.0)
+	await foto("n09_atrapar")
+	o.panel.cerrar()
+	o.panel._despegar()
+	g.aqui = g.casa
+	o._llegar(Vector2(-90, 40))
+	await pasar(0.5)
+	o.set_meta("guia", true)
+	o.hechos.erase("guia_inicio")
+	o.panel.guia("inicio", true)
+	await pasar(0.6)
+	await foto("n01_guia_inicio")
+	o.panel._guia._siguiente()
+	await pasar(0.6)
+	await foto("n01b_guia_recursos")
+	o.panel._guia.cerrar()
+	o.panel.abrir_recursos()
+	await pasar(0.4)
+	await foto("n02_recursos")
+	o.panel.cerrar()
+	o.remove_meta("guia")
 	# Pelea con polillas
 	var s: int = g._cercanas(g.casa)[2]
 	g.estrellas[s]["plaga"] = 6.0
