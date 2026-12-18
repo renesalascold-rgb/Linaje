@@ -649,7 +649,7 @@ func trato(s: int) -> float:
 
 ## Ciclos que le quedan al trato de ese mercado.
 func trato_queda(s: int) -> int:
-	return maxi(ceili(estrellas[s].get("trato", {}).get("hasta", -1.0) - ciclo), 0) if trato(s) > 0.0 else 0
+	return maxi(ceili(estrellas[s].get("trato", {}).get("hasta", -1.0) - ciclo - 0.01), 0) if trato(s) > 0.0 else 0
 
 func regatear(s: int, aciertos: int) -> float:
 	var e: Dictionary = estrellas[s]

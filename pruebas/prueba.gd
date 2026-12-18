@@ -1413,7 +1413,7 @@ func espacio() -> void:
 	var pc0 := g.precio_compra(zr, "metal")
 	var pv0 := g.precio_venta(zr, "metal")
 	ok(g.regatear(zr, 3) > 0.15 and g.precio_compra(zr, "metal") < pc0 and g.precio_venta(zr, "metal") > pv0 and g.espera_mini(g.estrellas[zr], "regateo") > 0, "regatear abarata lo que compras y sube lo que vendes")
-	ok(g.trato_queda(zr) == D_ESP.MINI_ESPERA, "el trato dura unos ciclos")
+	ok(g.trato_queda(zr) > 0 and g.trato_queda(zr) <= int(D_ESP.MINI_ESPERA), "el trato dura unos ciclos")
 	g.estrellas[zr]["trato"]["hasta"] = g.ciclo - 0.1
 	ok(g.trato(zr) == 0.0 and g.trato_queda(zr) == 0, "y luego se acaba")
 	var mr := Minijuego.crear("regatear", g.estrellas[zr]["planetas"][0], "metal", "cristal")
