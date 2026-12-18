@@ -35,6 +35,68 @@ func _primera(clave: String) -> void:
 		"seco": avisar("Te estás secando: la flecha azul lleva al agua", 5.0)
 
 
+## Panel de arriba: luz, crecer y humedad con íconos; generación, árboles y manada.
+func _dibujar() -> void:
+	var v := _barras.size
+	var x := 6.0 + controles.margen.x
+	var t := o as Tierra
+	var r := Rect2(x - 3, 3, 124, 28)
+	_barras.draw_rect(r, Color(Interfaz.NOCHE, 0.72))
+	_barras.draw_rect(r, Color(Interfaz.LINEA, 0.85), false, 1.0)
+	var poca := _vida_v < Especie.vida_max() * 0.3
+	_renglon(Vector2(x, 5), "sol", _vida_v / Especie.vida_max(), Color("ff6b7d") if poca else Color("ffe08a"))
+	_renglon(Vector2(x, 13), "semilla", Especie.avance / Especie.meta(), Interfaz.ACENTO)
+	var seca := Especie.humedad < 0.32
+	_renglon(Vector2(x, 21), "gota", Especie.humedad, Color("ff9d5c") if seca and int(o.tiempo * 4.0) % 2 == 0 else Color("5fb8ff"))
+	_barras.draw_rect(Rect2(x + 66, 6, 1, 22), Color(Interfaz.LINEA, 0.7))
+	Interfaz.texto(_barras, Vector2(x + 70, 12), "Gen %d" % Especie.generacion, Interfaz.SUAVE)
+	for z in 4:
+		_arbolito(Vector2(x + 72 + z * 11, 17), Datos.ZONAS_TIERRA[z]["arbol"], Especie.arboles[z])
+	var m := t.manada().size()
+	for k in Especie.cupo_manada():
+		t._corazon(_barras, Vector2(x + 3 + k * 9, 38), Color("ffa8e0") if k < m else Color("33405f"))
+	if not _vistos.get("cantar", false) and t.viva and t.por_convencer(95.0):
+		_vistos["cantar"] = true
+		if Especie.gen_tierra <= 2:
+			avisar("Canta cuando su nota se ilumine para ganarte su confianza", 6.0)
+	if o.viva:
+		_flecha(v)
+	if _zona_t > 0.0:
+		var a := minf(minf(_zona_t, 3.6 - _zona_t) * 2.0, 1.0)
+		Interfaz.texto(_barras, Vector2(v.x * 0.5, 54), _zona, Color(Interfaz.TINTA, a), HORIZONTAL_ALIGNMENT_CENTER, 16)
+	elif _aviso_t > 0.0:
+		var aw := Interfaz.fuente.get_string_size(_aviso, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
+		var al := minf(_aviso_t * 2.0, 1.0)
+		_barras.draw_rect(Rect2(roundf(v.x * 0.5 - aw * 0.5) - 4, 45, aw + 8, 12), Color(Interfaz.NOCHE, 0.7 * al))
+		Interfaz.texto(_barras, Vector2(v.x * 0.5, 54), _aviso, Color(Interfaz.TINTA, al), HORIZONTAL_ALIGNMENT_CENTER)
+	if Especie.vida < Especie.vida_max() * 0.3 and o.viva and int(o.tiempo * 3.0) % 2 == 0:
+		for k in 2:
+			_barras.draw_rect(Rect2(Vector2(k, k), v - Vector2(k, k) * 2.0), Color(1.0, 0.35, 0.4, 0.5), false, 1.0)
+
+
+func _renglon(p: Vector2, ic: String, k: float, c: Color) -> void:
+	Interfaz.icono(_barras, p, ic)
+	var w := 52.0
+	var q := p + Vector2(11, 2)
+	_barras.draw_rect(Rect2(q, Vector2(w, 4)), Color("1b2546"))
+	var l := roundf(w * clampf(k, 0.0, 1.0))
+	if l > 0:
+		_barras.draw_rect(Rect2(q, Vector2(l, 4)), c)
+		_barras.draw_rect(Rect2(q, Vector2(l, 1)), c.lightened(0.4))
+		_barras.draw_rect(Rect2(q + Vector2(0, 3), Vector2(l, 1)), c.darkened(0.25))
+
+
+## Un árbol madre chiquito: encendido si ya despertó.
+func _arbolito(p: Vector2, c: Color, vivo: bool) -> void:
+	var hoja := c if vivo else Color("26304f")
+	var tronco := Color("8a6a5a") if vivo else Color("1e2640")
+	_barras.draw_rect(Rect2(p + Vector2(3, 5), Vector2(2, 4)), tronco)
+	_barras.draw_rect(Rect2(p + Vector2(1, 1), Vector2(6, 4)), hoja)
+	_barras.draw_rect(Rect2(p + Vector2(2, 0), Vector2(4, 1)), hoja)
+	if vivo:
+		Cuerpo.px(_barras, p + Vector2(2, 1), Color(1, 1, 1, 0.7))
+
+
 func _extras(x: float) -> void:
 	_barra(Vector2(x, 29), 74.0, Especie.humedad, Color("ff9d5c") if Especie.humedad < 0.32 and int(o.tiempo * 4.0) % 2 == 0 else Color("5fb8ff"), "HUMEDAD")
 	Interfaz.texto(_barras, Vector2(x, 47), "Gen %d" % Especie.generacion, Interfaz.SUAVE)

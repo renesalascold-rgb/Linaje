@@ -317,6 +317,8 @@ func bajar(k: int) -> void:
 	panel.controles.soltar_todo()
 	Sonido.tocar("aterriza")
 	panel.abrir_mundo(k)
+	if g.al_bajar(g.estrellas[g.aqui]["planetas"][k]):
+		panel.avisar("Las auroras llenaron tu luz", 3.0)
 	Especie.guardar()
 
 
@@ -590,6 +592,9 @@ func _dibujar_mundos(c: Node2D) -> void:
 			marcas.append("casa")
 		if p["ruina"] and not p["saqueada"] and g.estrellas[g.aqui]["visitada"]:
 			marcas.append("lupa")
+		var ras := g.rasgo_mundo(p)
+		if ras != "" and p["pueblo"] < 0:
+			marcas.append(D.RASGOS[ras]["icono"])
 		if p["colonia"].get("edif", {}).has("faro"):
 			var a := tiempo * 1.4
 			for s in [0.0, PI]:

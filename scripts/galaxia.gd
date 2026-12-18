@@ -495,14 +495,15 @@ func _colonia(s: int, p: Dictionary) -> void:
 		return
 	var hab := habitable(p) / 100.0
 	var cabe: float = 4.0 + 3.0 * c["edif"].get("domo", 0) + (2.0 if p["vida"] else 0.0)
+	var r := rasgo_mundo(p)
 	if e["plaga"] > 1.0 and not c["edif"].has("faro"):
 		c["gente"] = maxf(c["gente"] - 0.12, 0.5)
 	elif c["gente"] < cabe:
-		c["gente"] = minf(c["gente"] + 0.10 * hab * (1.5 if c["edif"].has("domo") else 1.0), cabe)
+		c["gente"] = minf(c["gente"] + 0.10 * hab * (1.5 if c["edif"].has("domo") else 1.0) * (1.4 if r == "fertil" else 1.0), cabe)
 	nave["lumen"] += renta(p)
 	var g: String = D.PLANETAS[p["tipo"]]["bien"]
 	if g != "":
-		c["hay"] = minf(c["hay"] + 0.05 * c["gente"] * (2.0 if c["edif"].has("extractor") else 1.0), 30.0)
+		c["hay"] = minf(c["hay"] + 0.05 * c["gente"] * (2.0 if c["edif"].has("extractor") else 1.0) * (1.3 if r == "vetas" else 1.0), 30.0)
 		if c["edif"].has("puerto") and c["hay"] > 20.0:
 			nave["lumen"] += (c["hay"] - 20.0) * D.PRECIO[g] * 0.7
 			c["hay"] = 20.0
@@ -731,7 +732,7 @@ func sembrar_vida(p: Dictionary) -> bool:
 	return true
 
 func cupo(p: Dictionary) -> int:
-	return 1 + int(p["colonia"].get("gente", 0.0) / 2.5)
+	return 1 + int(p["colonia"].get("gente", 0.0) / 2.5) + (1 if rasgo_mundo(p) == "luna" else 0)
 
 func costo_edificio(t: String) -> Dictionary:
 	var d: Dictionary = D.EDIFICIOS[t]
@@ -1030,14 +1031,93 @@ func premio_ruina(p: Dictionary) -> Dictionary:
 	return {"lumen": l, "bien": g, "n": guardar_carga(g, 3)}
 
 func puede_recoger(p: Dictionary) -> bool:
-	return viva(aqui) and p["colonia"].is_empty() and p["pueblo"] < 0 and D.PLANETAS[p["tipo"]]["bien"] != "" and ciclo >= p.get("junta", -99.0) + 10.0 and cargado() < bodega()
+	return viva(aqui) and p["colonia"].is_empty() and p["pueblo"] < 0 and bien_de(p) != "" and ciclo >= p.get("junta", -99.0) + 10.0 and cargado() < bodega()
+
+## Cuánto se lleva uno sin esfuerzo.
+func poco(p: Dictionary) -> int:
+	return 3 if rasgo_mundo(p) == "vetas" else 2
 
 ## Sin colonia también se saca algo de un mundo, pero poco y de vez en cuando.
 func recolectar(p: Dictionary) -> int:
 	if not puede_recoger(p):
 		return 0
 	p["junta"] = ciclo
-	return guardar_carga(D.PLANETAS[p["tipo"]]["bien"], 2)
+	return guardar_carga(bien_de(p), poco(p))
+
+
+# ==================== Lo especial de cada mundo ====================
+## Su rasgo: sale de su semilla, así que siempre es el mismo. "" si no tiene.
+func rasgo_mundo(p: Dictionary) -> String:
+	var r := (int(p["semilla"]) * 7 + 3) % 10
+	match p["tipo"]:
+		"gas": return "auroras" if r < 4 else ""
+		"muerto": return "fosiles" if r < 5 else ""
+	return ["luna", "luna", "vetas", "vetas", "fertil", "fertil", "auroras", "fosiles", "", ""][r]
+
+## El bien que se saca de un mundo; los muertos solo tienen lo que esconden.
+func bien_de(p: Dictionary) -> String:
+	var b: String = D.PLANETAS[p["tipo"]]["bien"]
+	return b if b != "" else D.VETA[p["tipo"]]
+
+## Campamento, Poblado o Ciudad, según su gente.
+func nivel_colonia(p: Dictionary) -> String:
+	var n := ""
+	for x in D.NIVEL_COLONIA:
+		if p["colonia"].get("gente", 0.0) >= x[0]:
+			n = x[1]
+	return n
+
+## Al bajar: los mundos con auroras llenan tu luz.
+func al_bajar(p: Dictionary) -> bool:
+	if rasgo_mundo(p) == "auroras" and viva(aqui) and nave["energia"] < energia_max():
+		nave["energia"] = energia_max()
+		return true
+	return false
+
+
+# ==================== Minijuegos ====================
+## Ciclos que faltan para volver a jugar ese minijuego en ese mundo (0 si ya se puede).
+func espera_mini(p: Dictionary, clave: String) -> int:
+	return maxi(ceili(p.get(clave, -99.0) + D.MINI_ESPERA - ciclo), 0)
+
+## Excavar o atrapar: cada acierto saca bien; los raros, lo que esconde el mundo.
+func premio_mini(p: Dictionary, aciertos: int, raros := 0) -> Dictionary:
+	var b := bien_de(p)
+	var r := rasgo_mundo(p)
+	p["mini"] = ciclo
+	p["junta"] = ciclo
+	var n := roundi(aciertos * 0.42 * (1.35 if r == "vetas" else 1.0))
+	var x := {"bien": b, "n": guardar_carga(b, n), "veta": D.VETA[p["tipo"]], "nv": 0, "lumen": 0}
+	x["nv"] = guardar_carga(x["veta"], raros)
+	if r == "fosiles":
+		x["lumen"] = aciertos * 4
+	x["lumen"] += aciertos
+	nave["lumen"] += x["lumen"]
+	return x
+
+## A tiempo en tu colonia: cada acierto adelanta dos ciclos de trabajo.
+func impulsar(p: Dictionary, aciertos: int) -> Dictionary:
+	var c: Dictionary = p["colonia"]
+	c["impulso"] = ciclo
+	var l0: float = nave["lumen"]
+	var h0: float = c["hay"]
+	var g0: float = c["gente"]
+	for k in aciertos * 2:
+		_colonia(aqui, p)
+	return {"lumen": roundi(nave["lumen"] - l0), "hay": int(c["hay"]) - int(h0), "gente": c["gente"] - g0}
+
+## A tiempo al cuidar: cada acierto acerca 5 puntos lo que más le falta, sin gastar.
+func cuidar_a_mano(p: Dictionary, aciertos: int) -> float:
+	p["mano"] = ciclo
+	var i := ideal()
+	var h0 := habitable(p)
+	for k in aciertos:
+		var peor := "calor"
+		for q in i:
+			if absf(p[q] - i[q]) > absf(p[peor] - i[peor]):
+				peor = q
+		p[peor] = move_toward(p[peor], i[peor], 5.0)
+	return habitable(p) - h0
 
 
 # ==================== Lo que traes de las naciones ====================

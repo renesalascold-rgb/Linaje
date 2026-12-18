@@ -36,6 +36,10 @@ var _parte := "canon"                 ## Parte elegida en el puerto
 var _edif := "domo"
 var _ruina := -1                      ## Paso de la ruina en curso, o -1
 var _regalo := ""
+var _guia: Guia                       ## La guía abierta, si hay
+var _mini: Minijuego                  ## El minijuego abierto, si hay
+var _retrato: ColorRect               ## El mundo que gira en su ficha
+var _retrato_p := {}
 
 
 func _ready() -> void:
@@ -72,8 +76,16 @@ func _process(delta: float) -> void:
 	if _noticia_t <= 0.0 and not _noticias.is_empty():
 		_noticias.pop_front()
 		_noticia_t = 3.2
-	var libre: bool = _cual == "" and o.estado == "vuelo" and not o.congelado
+	var libre: bool = _cual == "" and o.estado == "vuelo" and not o.congelado and _guia == null
 	controles.visible = libre
+	if libre and o.v.tiempo > 1.2 and not o.hechos.has("guia_inicio"):
+		guia("inicio")
+	elif libre and o.v.pelea and o.v.que_hay == "polillas" and o.v.tiempo > 2.0 and not o.hechos.has("guia_pelea"):
+		guia("pelea")
+	if _retrato and is_instance_valid(_retrato) and not _retrato_p.is_empty():
+		var lado := Espacio.vestir(_retrato.material, _retrato_p, 7.0 if _retrato_p["tipo"] == "gas" else 13.0, Vector2(-0.8, -0.6), 1.0, Time.get_ticks_msec() / 1000.0 + _retrato_p["semilla"])
+		_retrato.size = Vector2(lado, lado)
+		_retrato.position = (Vector2(18, 18) - _retrato.size * 0.5).round()
 	if _revisa <= 0.0:
 		_revisa = 0.5
 		_poner_tarjeta(_consejo() if libre else {})
@@ -86,6 +98,35 @@ func _process(delta: float) -> void:
 			f.call()
 	_arriba.visible = not _velo.visible and _cual == ""
 	_arriba.queue_redraw()
+
+
+## Una guía corta: sale una vez por partida (o siempre, si se pide desde la pausa).
+func guia(clave: String, forzar := false) -> void:
+	if _guia != null or not D.GUIAS.has(clave):
+		return
+	if not forzar and (o.hechos.has("guia_" + clave) or o.has_meta("bot") and not o.has_meta("guia")):
+		return
+	o.hechos["guia_" + clave] = true
+	controles.soltar_todo()
+	_guia = Guia.crear(D.GUIAS[clave])
+	_guia.cerrada.connect(func(): _guia = null)
+	add_child(_guia)
+	Sonido.tocar("noticia", 1.2)
+
+
+func abrir_guias() -> void:
+	var v := _abrir("guias", 3)
+	_titulo(v, "Guía: ¿cómo se juega?", Color("ffd166"), abrir_pausa)
+	var l := [["inicio", "Volar y qué hacer"], ["mapa", "Saltar a otra estrella"], ["mercado", "Comerciar"], ["puerto", "Hacer crecer la nave"],
+		["cuidar", "Cuidar mundos y colonias"], ["colonia", "Tu colonia"], ["recoger", "Sacar recursos y minijuegos"], ["pelea", "Las polillas"]]
+	var rej := GridContainer.new()
+	rej.columns = 2
+	rej.add_theme_constant_override("h_separation", 3)
+	rej.add_theme_constant_override("v_separation", 3)
+	v.add_child(rej)
+	for x in l:
+		rej.add_child(_boton(x[1], guia.bind(x[0], true), false, 124, 18))
+	_fila(v, [_boton("Tus recursos", abrir_recursos, true, 124, 18)])
 
 
 func avisar(t: String, dura := 3.5) -> void:
@@ -122,21 +163,12 @@ func _dibujar() -> void:
 	if o.estado == "salto":
 		_dibujar_titulo(c, v)
 		return
-	# Vida con escudo encima, luz y lumen
-	var vm := g.vida_max()
-	_medida(Vector2(x, 4), "corazon", g.nave["vida"] / vm, Color("ff8fa8"), 58.0)
-	if g.parte("escudo") > 0.0:
-		c.draw_rect(Rect2(x + 11, 9, roundf(46.0 * o.v.escudo / g.parte("escudo")), 2), Color("8fd8ff"))
-	var em := g.energia_max()
-	var poca: bool = g.nave["energia"] < em * 0.25
-	_medida(Vector2(x + 62, 4), "energia", g.nave["energia"] / em, Color("ff9a6b") if poca and int(o.tiempo * 3.0) % 2 == 0 else Color("ffe08a"), 50.0)
-	_ficha(Vector2(x + 116, 3), 44, "lumen", "%d" % g.nave["lumen"], Interfaz.TINTA)
-	_ficha(Vector2(x + 162, 3), 38, "bienes", "%d/%d" % [g.cargado(), g.bodega()], Color("ffd98a") if g.cargado() >= g.bodega() else Interfaz.TINTA)
+	_barra_recursos(c, Vector2(x, 2), o.v.escudo)
 	if o.v.cargando():                            # Mientras carga, brillitos que corren por la barra
 		for i in 3:
-			c.draw_rect(Rect2(x + 73 + fposmod(o.tiempo * 30.0 + i * 13.0, 36.0), 7, 2, 4), Color(1, 1, 1, 0.8))
+			c.draw_rect(Rect2(x + 76 + fposmod(o.tiempo * 30.0 + i * 13.0, 30.0), 6, 2, 4), Color(1, 1, 1, 0.8))
 	# La guía
-	var y := 24.0
+	var y := 28.0
 	if o.mision < D.MISIONES.size():
 		var t: String = D.MISIONES[o.mision][1]
 		_tira(Vector2(x, y), t, 12.0)
@@ -209,6 +241,77 @@ func _flecha(c: Control, v: Vector2) -> void:
 	var p := m + u * k + u * sin(o.tiempo * 5.0) * 2.0
 	Cuerpo.tri(c, p + u * 7.0, p - u * 3.0 + u.orthogonal() * 5.0, p - u * 3.0 - u.orthogonal() * 5.0, Color("c9a8ff"))
 	Cuerpo.disco(c, p - u * 6.0, 2.0, Color("c9a8ff"))
+
+
+## Vida, luz, lumen y el buche, en una sola tira. Se toca para ver qué es cada cosa.
+func _barra_recursos(c: Control, p: Vector2, escudo := 0.0) -> void:
+	var g := o.g
+	var r := Rect2(p, Vector2(208, 23))
+	var nuevo := not o.hechos.has("recursos")
+	c.draw_rect(r, Color(Interfaz.NOCHE, 0.74))
+	c.draw_rect(r, Color("ffd166") if nuevo and int(o.tiempo * 2.0) % 2 == 0 else Color(Interfaz.LINEA, 0.9), false, 1.0)
+	var x := p.x + 3.0
+	var y := p.y + 2.0
+	var vm := g.vida_max()
+	_barrita(c, Vector2(x, y), "corazon", g.nave["vida"] / vm, Color("ff8fa8"), 44.0)
+	if g.parte("escudo") > 0.0:
+		c.draw_rect(Rect2(x + 11, y + 7, roundf(33.0 * escudo / g.parte("escudo")), 1), Color("8fd8ff"))
+	var em := g.energia_max()
+	var poca: bool = g.nave["energia"] < em * 0.25
+	_barrita(c, Vector2(x + 62, y), "energia", g.nave["energia"] / em, Color("ff9a6b") if poca and int(o.tiempo * 3.0) % 2 == 0 else Color("ffe08a"), 40.0)
+	for sx in [58.0, 112.0, 158.0]:
+		c.draw_rect(Rect2(x + sx, y, 1, 9), Color(Interfaz.LINEA, 0.7))
+	Interfaz.icono(c, Vector2(x + 115, y), "lumen")
+	Interfaz.texto(c, Vector2(x + 125, y + 8), "%d" % g.nave["lumen"], Color("fff3b0"))
+	Interfaz.icono(c, Vector2(x + 161, y), "bienes")
+	Interfaz.texto(c, Vector2(x + 171, y + 8), "%d/%d" % [g.cargado(), g.bodega()], Color("ffd98a") if g.cargado() >= g.bodega() else Interfaz.TINTA)
+	c.draw_rect(Rect2(p.x + 2, y + 10, r.size.x - 4, 1), Color(Interfaz.LINEA, 0.5))
+	var cx := x
+	var hay := false
+	for b in D.BIENES:
+		var n: int = g.nave["carga"][b]
+		if n <= 0:
+			continue
+		hay = true
+		Interfaz.icono(c, Vector2(cx, y + 12), b)
+		Interfaz.texto(c, Vector2(cx + 10, y + 19), "%d" % n, Interfaz.TINTA)
+		cx += 16.0 + Interfaz.fuente.get_string_size("%d" % n, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
+	if not hay:
+		Interfaz.texto(c, Vector2(cx, y + 19), "Buche vacío", Interfaz.SUAVE)
+	if nuevo:
+		Interfaz.texto(c, Vector2(p.x + r.size.x - 4, y + 19), "toca aquí", Color("ffd166"), HORIZONTAL_ALIGNMENT_RIGHT)
+
+
+func _barrita(c: Control, p: Vector2, ic: String, k: float, col: Color, w: float) -> void:
+	Interfaz.icono(c, p, ic)
+	c.draw_rect(Rect2(p + Vector2(11, 2), Vector2(w - 11, 4)), col.darkened(0.65))
+	c.draw_rect(Rect2(p + Vector2(11, 2), Vector2(roundf((w - 11) * clampf(k, 0.0, 1.0)), 4)), col)
+
+
+func toca_recursos(p: Vector2) -> bool:
+	return _cual == "" and o.estado == "vuelo" and Rect2(Vector2(3.0 + margen.x, 0), Vector2(212, 27)).has_point(p)
+
+
+## Qué es cada recurso, cuánto tienes, para qué sirve y de dónde sale.
+func abrir_recursos() -> void:
+	o.hechos["recursos"] = true
+	var g := o.g
+	var v := _abrir("recursos", 1)
+	_titulo(v, "Tus recursos")
+	var l := [["lumen", "lumen", "%d" % g.nave["lumen"]], ["energia", "energia", "%d/%d" % [g.nave["energia"], g.energia_max()]]]
+	for b in D.BIENES:
+		l.append([b, b, "%d" % g.nave["carga"][b]])
+	for x in l:
+		var info: Dictionary = D.INFO[x[0]]
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 4)
+		h.add_child(_dibujo(Vector2(62, 18), func(c: Control):
+			Interfaz.icono(c, Vector2(0, 1), x[1])
+			Interfaz.texto(c, Vector2(11, 8), info["nombre"], Interfaz.ACENTO)
+			Interfaz.texto(c, Vector2(11, 17), x[2], Interfaz.TINTA)))
+		h.add_child(Interfaz.rotulo(info["sirve"] + ".\nSale: " + info["sale"].to_lower() + ".", Interfaz.SUAVE, 8, false, 226))
+		v.add_child(h)
+	v.add_child(Interfaz.rotulo("Tu buche lleva %d de %d. Crece en un puerto (Buche)." % [g.cargado(), g.bodega()], Color("ffd98a"), 8, false, 290))
 
 
 func _barra_centro(c: Control, v: Vector2, k: float, col: Color) -> void:
@@ -417,6 +520,7 @@ func abrir_mapa(s := -1) -> void:
 	_lado_mapa.add_theme_constant_override("separation", 3)
 	p.add_child(_lado_mapa)
 	_mapa.elegida.connect(_ver_estrella)
+	guia("mapa")
 	if s < 0:
 		var ob := o.objetivo()
 		s = ob.get("s", -1)
@@ -563,9 +667,11 @@ func abrir_mundo(k: int) -> void:
 	_horizonte.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_horizonte.muro = g.rastros[1]["estrella"] == g.aqui and g.rastros[1]["planeta"] == k
 	raiz.add_child(_horizonte)
-	var cab := _dibujo(Vector2(150, 34), _cabecera)
-	cab.position = Vector2(5 + margen.x, 4)
-	raiz.add_child(cab)
+	raiz.add_child(_ficha_mundo(p))
+	var tira := _dibujo(Vector2(208, 23), func(c: Control): _barra_recursos(c, Vector2.ZERO, g.parte("escudo")))
+	tira.position = Vector2(5 + margen.x, o.vista.y - 52)
+	tira.visible = o.vista.x - ANCHO_LADO - margen.y - 10 >= 208.0
+	raiz.add_child(tira)
 	var sale := _boton("Despegar", _despegar, true, 70, 22)
 	sale.position = Vector2(5 + margen.x, o.vista.y - 27)
 	raiz.add_child(sale)
@@ -617,7 +723,7 @@ func _pestanas(p: Dictionary) -> Array:
 		l.append(["cuidar", "Cuidar"])
 	if p["ruina"] and not p["saqueada"] and k < 0:
 		l.append(["ruina", "Ruinas"])
-	if p["pueblo"] < 0 and p["colonia"].is_empty() and D.PLANETAS[p["tipo"]]["bien"] != "":
+	if p["pueblo"] < 0 and p["colonia"].is_empty() and g.bien_de(p) != "":
 		l.append(["recoger", "Recoger"])
 	return l.slice(0, 4)
 
@@ -632,21 +738,63 @@ func _rastro_aqui(k: int) -> int:
 	return -1
 
 
+## La ficha del mundo: cómo es, qué da, qué esconde y qué tiene de especial.
+func _ficha_mundo(p: Dictionary) -> Control:
+	var g := o.g
+	var caja := PanelContainer.new()
+	caja.add_theme_stylebox_override("panel", Interfaz.caja(Color(Interfaz.NOCHE, 0.8), Interfaz.LINEA, 3))
+	caja.position = Vector2(5 + margen.x, 3)
+	caja.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ancho := clampf(o.vista.x - ANCHO_LADO - margen.y - margen.x - 18.0, 112.0, 170.0)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 1)
+	caja.add_child(v)
+	var cab := _dibujo(Vector2(ancho, 36), _cabecera)
+	cab.clip_contents = false
+	v.add_child(cab)
+	_retrato = ColorRect.new()
+	_retrato.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_retrato.material = Espacio.material_planeta(p)
+	_retrato_p = p
+	cab.add_child(_retrato)
+	cab.move_child(_retrato, 0)
+	var lineas := []
+	var b := g.bien_de(p)
+	if p["pueblo"] < 0:
+		var t: String = ("Da " + D.NOMBRE_BIEN[b].to_lower()) if D.PLANETAS[p["tipo"]]["bien"] != "" else "Bajo el polvo"
+		lineas.append([b, t + " · esconde " + D.NOMBRE_BIEN[D.VETA[p["tipo"]]].to_lower(), Interfaz.TINTA])
+	var r := g.rasgo_mundo(p) if p["pueblo"] < 0 else ""
+	if r != "":
+		lineas.append([D.RASGOS[r]["icono"], D.RASGOS[r]["nombre"] + ": " + D.RASGOS[r]["que"].to_lower(), Color("ffd166")])
+	if not p["colonia"].is_empty():
+		var c: Dictionary = p["colonia"]
+		lineas.append(["gente", "%s · %.1f de gente · +%.1f lumen" % [g.nivel_colonia(p), c["gente"], g.renta(p)], Interfaz.ACENTO])
+	for x in lineas:
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 3)
+		h.add_child(Interfaz.con_icono(x[0]))
+		h.add_child(Interfaz.rotulo(x[1], x[2], 8, false, ancho - 12))
+		v.add_child(h)
+	return caja
+
+
 func _cabecera(c: Control) -> void:
 	var g := o.g
 	var p: Dictionary = g.estrellas[g.aqui]["planetas"][_mundo_k]
 	var n: String = D.PUEBLOS[p["pueblo"]]["nombre"] if p["pueblo"] >= 0 else "%s %s" % [g.estrellas[g.aqui]["nombre"], ["I", "II", "III", "IV", "V"][_mundo_k]]
-	var w := Interfaz.fuente.get_string_size(n, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
-	c.draw_rect(Rect2(0, 0, maxf(w, 108) + 8, 32), Color(Interfaz.NOCHE, 0.7))
-	Interfaz.texto(c, Vector2(4, 9), n, Interfaz.ACENTO if not p["colonia"].is_empty() else Interfaz.TINTA)
-	Interfaz.texto(c, Vector2(4, 19), D.PLANETAS[p["tipo"]]["nombre"] + (" · con vida" if p["vida"] else ""), Interfaz.SUAVE)
+	var x := 38.0
+	Interfaz.texto(c, Vector2(x, 8), n, Interfaz.ACENTO if not p["colonia"].is_empty() else Interfaz.TINTA)
+	Interfaz.texto(c, Vector2(x, 18), D.PLANETAS[p["tipo"]]["nombre"] + (" · con vida" if p["vida"] else ""), Interfaz.SUAVE)
 	if p["tipo"] != "gas":
 		var h := g.habitable(p)
-		Interfaz.icono(c, Vector2(3, 22), "cara" if h >= D.HAB_COLONIA else "triste")
-		c.draw_rect(Rect2(14, 25, 60, 4), Color("2a2440"))
-		c.draw_rect(Rect2(14, 25, roundf(60.0 * h / 100.0), 4), Color("8fe0a8") if h >= D.HAB_COLONIA else Color("ffb27a"))
-		c.draw_rect(Rect2(14 + roundf(60.0 * D.HAB_COLONIA / 100.0), 24, 1, 6), Interfaz.TINTA)
-		Interfaz.texto(c, Vector2(78, 30), "%d%% cómodo" % h, Interfaz.TINTA)
+		var w := c.size.x - x - 30.0
+		Interfaz.icono(c, Vector2(x - 1, 22), "cara" if h >= D.HAB_COLONIA else "triste")
+		c.draw_rect(Rect2(x + 10, 25, w, 4), Color("2a2440"))
+		c.draw_rect(Rect2(x + 10, 25, roundf(w * h / 100.0), 4), Color("8fe0a8") if h >= D.HAB_COLONIA else Color("ffb27a"))
+		c.draw_rect(Rect2(x + 10 + roundf(w * D.HAB_COLONIA / 100.0), 24, 1, 6), Interfaz.TINTA)
+		Interfaz.texto(c, Vector2(c.size.x, 30), "%d%%" % h, Interfaz.TINTA, HORIZONTAL_ALIGNMENT_RIGHT)
+	else:
+		Interfaz.texto(c, Vector2(x, 30), "No se puede vivir aquí", Interfaz.SUAVE)
 
 
 func _despegar() -> void:
@@ -665,6 +813,8 @@ func _pestana_ver(cual: String) -> void:
 		for k in ["font_color", "font_hover_color", "font_pressed_color"]:
 			b.add_theme_color_override(k, Interfaz.NOCHE if si else Interfaz.TINTA)
 	var p: Dictionary = o.g.estrellas[o.g.aqui]["planetas"][_mundo_k]
+	if cual in ["mercado", "puerto", "cuidar", "colonia", "recoger"]:
+		guia.call_deferred(cual)
 	match cual:
 		"mercado": _ver_mercado(p)
 		"hablar": _ver_hablar(p)
@@ -869,21 +1019,24 @@ func _ver_colonia(p: Dictionary) -> void:
 		ocupa += c["edif"][e]
 	v.add_child(_dibujo(Vector2(166, 9), func(cc: Control):
 		Interfaz.icono(cc, Vector2(0, 0), "gente")
-		Interfaz.texto(cc, Vector2(10, 7), "%.1f de gente · %.1f lumen por ciclo" % [c["gente"], g.renta(p)], Interfaz.TINTA)))
+		Interfaz.texto(cc, Vector2(10, 7), "%s · edificios %d de %d" % [g.nivel_colonia(p), ocupa, g.cupo(p)], Interfaz.TINTA)))
 	var fila0 := HBoxContainer.new()
-	fila0.add_theme_constant_override("separation", 4)
+	fila0.add_theme_constant_override("separation", 2)
 	v.add_child(fila0)
-	fila0.add_child(Interfaz.rotulo("Construido %d de %d" % [ocupa, g.cupo(p)], Interfaz.SUAVE, 8, false, 72))
 	if bien != "":
 		var r := _boton("Recoger %d" % int(c["hay"]), func():
 			if g.recoger(p) > 0:
 				Sonido.tocar("comer")
-			_otra_vez(), false, 88, 18)
+			_otra_vez(), false, 56, 18)
 		r.disabled = int(c["hay"]) < 1 or g.cargado() >= g.bodega()
-		var ic := Interfaz.con_icono(bien)
-		ic.position = Vector2(8, 5)
-		r.add_child(ic)
 		fila0.add_child(r)
+	var esp := g.espera_mini(c, "impulso")
+	var im := _boton("Impulsar" if esp == 0 else "Impulsar %d" % esp, abrir_mini.bind("ritmo", "impulso"), true, 56, 18)
+	im.disabled = esp > 0
+	fila0.add_child(im)
+	var ex := _boton("Excavar" if g.espera_mini(p, "mini") == 0 else "Excavar %d" % g.espera_mini(p, "mini"), abrir_mini.bind("excavar" if p["tipo"] != "gas" else "atrapar", "mini"), false, 50, 18)
+	ex.disabled = g.espera_mini(p, "mini") > 0 or g.cargado() >= g.bodega()
+	fila0.add_child(ex)
 	var rejilla := GridContainer.new()
 	rejilla.columns = 3
 	rejilla.add_theme_constant_override("h_separation", 2)
@@ -895,7 +1048,7 @@ func _ver_colonia(p: Dictionary) -> void:
 			_edif = t
 			_otra_vez(), t == _edif, 54, 18)
 		rejilla.add_child(b)
-	v.add_child(DemoEspacio.crear(_edif, Vector2(166, 28)))
+	v.add_child(DemoEspacio.crear(_edif, Vector2(166, 22)))
 	v.add_child(Interfaz.rotulo(D.EDIFICIOS[_edif]["nombre"] + ": " + D.EDIFICIOS[_edif]["que"], Interfaz.TINTA, 8, false, 164))
 	var k := g.costo_edificio(_edif)
 	var hb := _boton("Construir · " + _precio(k), func():
@@ -915,7 +1068,7 @@ func _ver_cuidar(p: Dictionary) -> void:
 	var g := o.g
 	var v := _cuerpo
 	var i := g.ideal()
-	v.add_child(Interfaz.rotulo("Acércalo a lo que tu especie necesita (la raya blanca).", Interfaz.SUAVE, 8, false, 164))
+	v.add_child(Interfaz.rotulo("Acércalo a la raya blanca: lo que tu especie necesita.", Interfaz.SUAVE, 8, false, 164))
 	for q in ["calor", "agua", "aire"]:
 		var d: Dictionary = D.CUIDADOS[q]
 		v.add_child(_dibujo(Vector2(166, 10), func(c: Control):
@@ -964,6 +1117,7 @@ func _ver_cuidar(p: Dictionary) -> void:
 				abrir_mundo(k), true, 100, 18)
 		col.disabled = not (g.puede_colonizar(g.aqui, _mundo_k) and g.alcanza(cp))
 		bs.append(col)
+		bs.append(_boton_mano(p))
 		v.add_child(Interfaz.rotulo(("Colonia: " + _precio(cp)) if g.habitable(p) >= D.HAB_COLONIA else "Para una colonia debe estar al %d%%" % D.HAB_COLONIA, Interfaz.SUAVE, 8, false, 164))
 	elif not p["vida"]:
 		var sv := _boton("Sembrar vida · 3 esporas", func():
@@ -973,25 +1127,119 @@ func _ver_cuidar(p: Dictionary) -> void:
 			_otra_vez(), true, 150, 18)
 		sv.disabled = g.habitable(p) < D.HAB_VIDA or g.nave["carga"]["esporas"] < 3
 		bs.append(sv)
+		if g.habitable(p) < 99.0:
+			bs.append(_boton_mano(p, 50))
 		if g.habitable(p) < D.HAB_VIDA:
 			v.add_child(Interfaz.rotulo("Para sembrar vida debe estar al %d%%" % D.HAB_VIDA, Interfaz.SUAVE))
 	_fila(v, bs)
 
 
+func _boton_mano(p: Dictionary, ancho := 58) -> Button:
+	var esp := o.g.espera_mini(p, "mano")
+	var b := _boton("A mano" if esp == 0 else "A mano · %d" % esp, abrir_mini.bind("ritmo", "mano"), false, ancho, 18)
+	b.disabled = esp > 0
+	return b
+
+
 # --- Recoger sin colonia ---
 func _ver_recoger(p: Dictionary) -> void:
 	var g := o.g
-	var b: String = D.PLANETAS[p["tipo"]]["bien"]
+	var b := g.bien_de(p)
 	var v := _cuerpo
-	v.add_child(Interfaz.rotulo("Aquí hay %s. Puedes llevarte un poco de vez en cuando; una colonia saca mucho más." % D.NOMBRE_BIEN[b].to_lower(), Interfaz.TINTA, 8, false, 164))
-	var r := _boton("Llevarme 2 de " + D.NOMBRE_BIEN[b].to_lower(), func():
+	var nb: String = D.NOMBRE_BIEN[b].to_lower()
+	var lleno := g.cargado() >= g.bodega()
+	v.add_child(Interfaz.rotulo("Aquí hay %s. Llévate un poco sin esfuerzo, o juega para sacar mucho más." % nb, Interfaz.TINTA, 8, false, 164))
+	var r := _boton("Llevarme %d de %s" % [g.poco(p), nb], func():
 		if g.recolectar(p) > 0:
 			Sonido.tocar("comer")
-		_otra_vez(), true, 150, 20)
+		_otra_vez(), false, 150, 18)
 	r.disabled = not g.puede_recoger(p)
 	_fila(v, [r])
-	if not g.puede_recoger(p) and g.cargado() < g.bodega():
-		v.add_child(Interfaz.rotulo("Vuelve en unos ciclos.", Interfaz.SUAVE))
+	if not g.puede_recoger(p) and not lleno:
+		v.add_child(Interfaz.rotulo("Para llevarte más, vuelve en unos ciclos.", Interfaz.SUAVE, 8, true, 164))
+	var modo := "atrapar" if p["tipo"] == "gas" else "excavar"
+	v.add_child(_dibujo(Vector2(166, 30), func(c: Control):
+		c.draw_rect(Rect2(0, 0, 166, 30), Color(Interfaz.PANEL, 0.8))
+		c.draw_rect(Rect2(0, 0, 166, 30), Interfaz.LINEA, false, 1.0)
+		Interfaz.icono(c, Vector2(4, 4), b, 2.0)
+		Interfaz.texto(c, Vector2(24, 10), "Minijuego: " + D.MINI[modo]["nombre"], Color("ffd166"))
+		Interfaz.texto(c, Vector2(24, 20), "Saca de 3 a 8 de %s" % nb, Interfaz.TINTA)
+		Interfaz.texto(c, Vector2(24, 28), "y a veces " + D.NOMBRE_BIEN[D.VETA[p["tipo"]]].to_lower(), Interfaz.SUAVE)))
+	var esp := g.espera_mini(p, "mini")
+	var j := _boton(("Jugar: " + D.MINI[modo]["nombre"]) if esp == 0 else "Otra vez en %d ciclos" % esp, abrir_mini.bind(modo, "mini"), true, 150, 20)
+	j.disabled = esp > 0 or lleno
+	_fila(v, [j])
+	if lleno:
+		v.add_child(Interfaz.rotulo("Tu buche está lleno: vende algo primero.", Color("ffb27a"), 8, true, 164))
+
+
+# ==================== Minijuegos ====================
+## modo: "excavar", "atrapar" o "ritmo". para: "mini" (sacar bienes), "impulso" (colonia) o "mano" (cuidar).
+func abrir_mini(modo: String, para: String) -> void:
+	var g := o.g
+	var k := _mundo_k
+	var p: Dictionary = g.estrellas[g.aqui]["planetas"][k]
+	var pes := _pestana
+	var v := _abrir("mini", 3)
+	var nom: String = {"mini": D.MINI[modo]["nombre"], "impulso": "Impulsar tu colonia", "mano": "Cuidar a mano"}[para]
+	_titulo(v, nom + " · " + D.PLANETAS[p["tipo"]]["nombre"], Color("ffd166"), func():
+		_pestana = pes
+		abrir_mundo(k))
+	_mini = Minijuego.crear(modo, p, g.bien_de(p), D.VETA[p["tipo"]])
+	_mini.tema = "cuidar" if para == "mano" else "colonia"
+	v.add_child(_mini)
+	var como: String = D.MINI[modo]["como"]
+	match para:
+		"impulso": como += " Cada acierto adelanta dos ciclos el trabajo de tu colonia."
+		"mano": como += " Cada acierto acerca el mundo a lo que tu especie necesita, sin gastar."
+	v.add_child(Interfaz.rotulo(como, Interfaz.SUAVE, 8, true, 250))
+	_mini.terminado.connect(func(a: int, r: int):
+		_premio_mini(para, p, a, r, k, pes))
+
+
+func _premio_mini(para: String, p: Dictionary, a: int, r: int, k: int, pes: String) -> void:
+	var g := o.g
+	var lineas := []
+	var bueno := a >= (3 if para != "mini" else 8)
+	match para:
+		"mini":
+			var x := g.premio_mini(p, a, r)
+			lineas.append([x["bien"], "+%d de %s" % [x["n"], D.NOMBRE_BIEN[x["bien"]].to_lower()]])
+			if x["nv"] > 0:
+				lineas.append([x["veta"], "+%d de %s (estaba escondido)" % [x["nv"], D.NOMBRE_BIEN[x["veta"]].to_lower()]])
+			if x["lumen"] > 0:
+				lineas.append(["lumen", "+%d de lumen" % x["lumen"]])
+			if g.cargado() >= g.bodega():
+				lineas.append(["bienes", "Tu buche se llenó"])
+		"impulso":
+			var x := g.impulsar(p, a)
+			lineas.append(["energia", "Tu colonia adelantó %d ciclos" % (a * 2)])
+			lineas.append(["lumen", "+%d de lumen" % x["lumen"]])
+			if x["hay"] > 0:
+				lineas.append([g.bien_de(p), "+%d de %s para recoger" % [x["hay"], D.NOMBRE_BIEN[g.bien_de(p)].to_lower()]])
+			if x["gente"] >= 0.1:
+				lineas.append(["gente", "+%.1f de gente" % x["gente"]])
+		"mano":
+			var x := g.cuidar_a_mano(p, a)
+			o.hechos["cuidar"] = true
+			lineas.append(["cara", "El mundo está %d%% más cómodo" % roundi(x) if x >= 0.5 else "El mundo casi no cambió"])
+	Sonido.tocar("moneda" if a > 0 else "golpe")
+	Especie.guardar()
+	var v := _abrir("premio", 4)
+	v.add_child(Interfaz.rotulo("¡Muy bien!" if bueno else ("Algo es algo" if a > 0 else "Esta vez no"), Interfaz.ACENTO if bueno else Interfaz.TINTA, 16))
+	v.add_child(Interfaz.rotulo("%d %s" % [a, "acierto" if a == 1 else "aciertos"], Interfaz.SUAVE))
+	for x in lineas:
+		var h := HBoxContainer.new()
+		h.alignment = BoxContainer.ALIGNMENT_CENTER
+		h.add_theme_constant_override("separation", 4)
+		h.add_child(Interfaz.con_icono(x[0]))
+		h.add_child(Interfaz.rotulo(x[1], Interfaz.TINTA, 8, false))
+		v.add_child(h)
+	v.add_child(Interfaz.rotulo("Se puede volver a jugar aquí en %d ciclos." % D.MINI_ESPERA, Interfaz.SUAVE))
+	_fila(v, [_boton("Seguir", func():
+		_mini = null
+		_pestana = pes
+		abrir_mundo(k), true, 90)])
 
 
 # --- Ruinas: tres pasos donde sirve lo que tu especie sabe hacer ---
@@ -1197,7 +1445,7 @@ func abrir_pausa() -> void:
 	var v := _abrir("pausa", 4)
 	_titulo(v, "Pausa · ciclo %d" % o.g.ciclo)
 	_fila(v, [_interruptor("Sonido", "sonido"), _interruptor("Música", "musica"), _interruptor("Vibrar", "vibrar"), _interruptor("Consejos", "consejos")], 3)
-	_fila(v, [_boton("Rastros", abrir_rastros, false, 70), _boton("Ver linaje", _ver_linaje, false, 70)])
+	_fila(v, [_boton("Guía", abrir_guias, false, 70), _boton("Recursos", abrir_recursos, false, 70), _boton("Rastros", abrir_rastros, false, 70), _boton("Ver linaje", _ver_linaje, false, 70)], 3)
 	_fila(v, [_boton("Salir al menú", _al_menu, false, 90), _boton("Seguir", cerrar, true, 90)])
 
 
@@ -1226,8 +1474,12 @@ func _al_menu() -> void:
 
 func _notification(que: int) -> void:
 	if que == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if _guia != null:
+			return
 		if _cual == "mundo":
 			_despegar()
+		elif _cual == "mini" and o.estado == "suelo":
+			abrir_mundo(_mundo_k)
 		elif _cual != "":
 			cerrar()
 		else:

@@ -19,6 +19,9 @@ si te muerden salen espinas, si cantas sale una cresta.
   desde el mapa, que es distinto en cada viaje. Comercias con cinco pueblos, cuidas mundos hasta que tu especie pueda vivir
   ahí, fundas colonias y peleas con las polillas que se comen la luz de las estrellas. Seis rastros llevan al Jardín: ahí
   siembras y empieza una especie nueva en el mar, con un regalo tuyo. Pierdes si se apagan todos tus mundos.
+  Guías cortas explican cada cosa la primera vez (y desde la pausa). Arriba, la tira de recursos se toca para ver de dónde
+  sale cada uno. Cada mundo tiene una ficha: qué da, qué esconde y su rasgo (luna, vetas, suelo fértil, auroras o fósiles).
+  Minijuegos opcionales: Excavar y Atrapar gas sacan bienes; A tiempo impulsa una colonia o cuida un mundo sin gastar.
 
 En la portada hay un botón para **saltar de etapa**, solo para probar: hay que quitarlo antes de publicar
 (`scripts/menu.gd`, junto a `_saltar`).
@@ -30,7 +33,7 @@ Al subir el proyecto a la rama `main` de GitHub, se compila solo: Actions > la c
 1. Descarga Godot 4.8 (versión estándar, no .NET) de https://godotengine.org
 2. Importar > elige `project.godot` > Importar y editar. F5 para jugar.
 3. Mar: WASD o flechas para nadar, Espacio impulso. Tierra: A y D caminan, Espacio salta, J muerde, L canta, S baja de
-   una repisa. Tribu y ciudad: todo con el ratón. Espacio: WASD vuela, Espacio dispara, Mayús impulso, M mapa, Q bajar. En mar y tierra: E don, Q evolucionar, Esc pausa. El ratón funciona como un dedo.
+   una repisa. Tribu y ciudad: todo con el ratón (en la ciudad, la rueda o los botones + y - acercan; en el celular, dos dedos). Espacio: WASD vuela, Espacio dispara, Mayús impulso, M mapa, Q bajar. En mar y tierra: E don, Q evolucionar, Esc pausa. El ratón funciona como un dedo.
 
 ## Cambiar cosas sin programar
 Casi todo está en `scripts/datos.gd`:
@@ -46,6 +49,7 @@ Casi todo está en `scripts/datos.gd`:
 | Todo lo de la tierra: humedad, salto, daño, zonas, fauna | desde el letrero `TIERRA` |
 | Todo lo de la tribu: edificios, clanes, tradiciones, noches, misiones | `scripts/datos_tribu.gd` |
 | Todo lo de la ciudad: precios, edificios, vehículos, inventos, rivales, dificultad | `scripts/datos_naciones.gd` |
+| Todo lo del espacio: guías, recursos, rasgos de los mundos, minijuegos | `scripts/datos_espacio.gd` |
 | Los dibujos de la aldea | `arte/aldea/*.png` (los de la ciudad, `arte/naciones/`) |
 | Qué costumbre pesa más | `PESOS` |
 

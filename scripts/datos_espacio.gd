@@ -130,6 +130,59 @@ const RUINAS := [
 const SILABAS := [["A", "Be", "Ca", "De", "E", "Fo", "Gi", "Ha", "I", "Ke", "Lu", "Mi", "Na", "O", "Pe", "Qui", "Ra", "So", "Te", "U", "Ve", "Xi", "Ya", "Zo"],
 	["ba", "den", "fi", "gor", "la", "lis", "mar", "no", "pal", "ran", "ris", "sa", "tor", "va", "zul"], ["", "", "na", "ria", "th", "x", "nis", "bo", "lia"]]
 
+## Para qué sirve cada recurso y de dónde sale (la ventana Recursos).
+const INFO := {
+	"lumen": {"nombre": "Lumen", "sirve": "Tu dinero: compras, construyes y haces crecer la nave", "sale": "Vendiendo, con encargos, tus colonias y las polillas que vences"},
+	"energia": {"nombre": "Luz", "sirve": "Gastas luz en cada salto a otra estrella", "sale": "Se recarga sola si vuelas cerca de una estrella viva"},
+	"vida": {"nombre": "Vida", "sirve": "Si llega a cero tu nave cae y pierdes lo que traes", "sale": "Se cura cerca de la estrella, o rápido en un puerto"},
+	"hielo": {"nombre": "Hielo", "sirve": "Para dar lluvia a un mundo y fundar colonias", "sale": "Mundos helados y océanos"},
+	"metal": {"nombre": "Metal", "sirve": "Para hacer crecer tu nave, construir y fundar colonias", "sale": "Mundos rocosos y volcánicos"},
+	"esporas": {"nombre": "Esporas", "sirve": "Para sembrar vida de tu linaje en tus colonias", "sale": "Océanos y selvas"},
+	"gas": {"nombre": "Gas", "sirve": "Para dar aire (musgo) a un mundo", "sale": "Gigantes gaseosos"},
+	"cristal": {"nombre": "Cristal", "sirve": "Para las mejores partes de la nave y los faros", "sale": "Desiertos; a veces en ruinas"},
+}
+
+## Lo que cada mundo esconde además de su bien. Sale en los minijuegos.
+const VETA := {"oceano": "hielo", "selva": "gas", "rocoso": "cristal", "desierto": "metal", "helado": "gas", "volcan": "cristal", "gas": "hielo", "muerto": "metal"}
+
+## Cada mundo puede tener algo especial. Se decide con su semilla, así que no cambia.
+const RASGOS := {
+	"luna": {"nombre": "Una luna", "que": "Cabe un edificio más en tu colonia", "icono": "luna"},
+	"vetas": {"nombre": "Vetas ricas", "que": "Da más de su bien al recoger, excavar y en colonia", "icono": "cristal"},
+	"fertil": {"nombre": "Suelo fértil", "que": "La gente de tu colonia crece más rápido", "icono": "semilla"},
+	"auroras": {"nombre": "Auroras", "que": "Al bajar aquí tu nave se llena de luz", "icono": "energia"},
+	"fosiles": {"nombre": "Fósiles", "que": "Al excavar también encuentras lumen", "icono": "lumen"},
+}
+const NIVEL_COLONIA := [[0.0, "Campamento"], [4.0, "Poblado"], [8.0, "Ciudad"]]
+
+# --- Minijuegos: para quien quiera trabajar en vez de esperar ---
+const MINI_DURA := 15.0               ## Segundos que dura excavar o atrapar
+const MINI_ESPERA := 8.0              ## Ciclos para volver a jugar en el mismo mundo
+const MINI := {
+	"excavar": {"nombre": "Excavar", "como": "Toca las vetas que brillan antes de que se apaguen. No toques las polillas."},
+	"atrapar": {"nombre": "Atrapar gas", "como": "Arrastra el dedo para mover la red. Atrapa las burbujas y esquiva las rocas."},
+	"ritmo": {"nombre": "A tiempo", "como": "Toca cuando la aguja pase por la zona verde. Son cinco intentos."},
+}
+
+## Guías cortas que salen la primera vez. Cada página: título, texto y un dibujo.
+const GUIAS := {
+	"inicio": [
+		{"t": "Tu nave viva", "x": "Arrastra el dedo en la mitad izquierda para volar. El botón de la mira dispara y el de flechas te impulsa.", "d": "controles"},
+		{"t": "Tus recursos", "x": "Arriba ves tu vida, tu luz para saltar, tu lumen (el dinero) y lo que llevas en el buche. Tócalos para ver de dónde sale cada uno.", "d": "recursos"},
+		{"t": "Qué hacer", "x": "Sigue la flecha violeta. Cerca de un mundo aparece BAJAR: ahí comercias, cuidas mundos y juegas minijuegos para sacar recursos.", "d": "flecha"},
+	],
+	"mapa": [{"t": "Saltar a otra estrella", "x": "Toca una estrella y luego Saltar. El aro verde es hasta donde llegas. Cada salto gasta luz: se recarga cerca de una estrella.", "d": "mapa"}],
+	"mercado": [{"t": "Comerciar", "x": "Lo verde lo venden barato; lo amarillo lo pagan bien. Compra aquí y véndelo en otra estrella para ganar lumen.", "d": "mercado"}],
+	"puerto": [{"t": "Hacer crecer tu nave", "x": "Elige una parte y tócala para crecer. Pide lumen y metal; las mejores, cristal. La Vela te deja saltar más lejos.", "d": "nave"}],
+	"cuidar": [
+		{"t": "Cuidar un mundo", "x": "Cada mundo tiene calor, agua y aire. Acércalos a la raya blanca y se vuelve cómodo para tu especie.", "d": "cuidar"},
+		{"t": "Fundar una colonia", "x": "Con 40% de comodidad puedes fundar una colonia. Si no quieres gastar, juega A tiempo: cuida el mundo a mano.", "d": "colonia"},
+	],
+	"colonia": [{"t": "Tu colonia", "x": "Te da lumen cada ciclo y junta el bien de su mundo: vuelve a recogerlo. Los domos la hacen crecer. Con Impulsar la aceleras.", "d": "colonia"}],
+	"recoger": [{"t": "Sacar recursos", "x": "Llévate un poco sin esfuerzo, o juega el minijuego para sacar mucho más. Después hay que esperar unos ciclos.", "d": "mini"}],
+	"pelea": [{"t": "Las polillas", "x": "Se comen la luz de las estrellas. Dispárales (el aguijón apunta solo) y suelta lumen. Si te hieren mucho, huye lejos.", "d": "pelea"}],
+}
+
 const MISIONES := [
 	["volar", "Vuela: arrastra el dedo del lado izquierdo"],
 	["rastro0", "Sigue la flecha violeta y baja al mundo donde algo brilla"],

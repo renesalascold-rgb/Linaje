@@ -28,6 +28,10 @@ Para ahorrar: leer solo los archivos de la tarea. No abrir `arte/`, `sonido/` ni
   rastros, consejos, final), `controles_espacio.gd` (palanca, disparo, impulso, don), `mapa_estelar.gd`, `horizonte.gd` (vista
   al bajar a un mundo), `cuerpo_nave.gd` (la nave viva y los enemigos), `demo_espacio.gd` (animaciones de partes y edificios),
   `sombreadores/espacio.gdshader` y `planeta.gdshader`, `herramientas/generar_sonidos_espacio.py`.
+- Espacio, lo de la 0.8: `minijuego.gd` (Excavar, Atrapar gas y A tiempo; el premio lo reparte `Galaxia.premio_mini`,
+  `impulsar` y `cuidar_a_mano`), `guia.gd` (guías cortas con dibujo; también la de tropas de la ciudad), rasgos de cada
+  mundo en `Galaxia.rasgo_mundo` (salen de su semilla, no se guardan). Textos en `DatosEspacio.GUIAS`, `INFO`, `RASGOS`, `MINI`.
+- Tierra: `ambiente_tierra.gd` dibuja el clima de cada zona y las plantas cercanas (encima del mundo, debajo de la interfaz).
 - `scripts/demostracion.gd`: animación de cada mutación y don; una función `_clave()` por cada uno.
 - `scripts/hud.gd`: barras y ventanas. `controles.gd`: táctil. `interfaz.gd`: estilo. `menu.gd`, `linaje.gd`, `retrato.gd`.
 
@@ -39,7 +43,9 @@ Para ahorrar: leer solo los archivos de la tarea. No abrir `arte/`, `sonido/` ni
 - El estado de la tribu vive en `Especie.tribu`: lo que se agregue va en `Aldea.empacar()` y `_desempacar()`.
 - Un invento, edificio o vehículo nuevo: `DatosNaciones`, su efecto en `naciones.gd` y su animación en `demo_naciones.gd`.
   El estado vive en `Especie.nacion`: lo nuevo se lee con respaldo en `Naciones.desempacar()`.
-- Tropas: se mueven arrastrando la banderita (`MapaNaciones._input`), con la ventana Ejército o con los botones de la tarjeta. El
+- Zoom de la ciudad: tres alturas (`MapaNaciones.ESCALAS`: 1 cerca, 2 media, 3 lejos), con `zoom_paso`, la rueda, los
+  botones + y - o dos dedos (`_dos_dedos`). Cada altura tiene su textura de adornos.
+- Tropas: se mueven tocando la banderita y luego el destino, arrastrándola (`MapaNaciones._input`), con la ventana Ejército o con los botones de la tarjeta. El
   número siempre es la fuerza, comparable con la defensa. Nada tuyo debe perderse sin un aviso antes y un botón para evitarlo.
 - Un consejo nuevo: agregarlo en `Consejero.consejos()` en su orden de importancia, con un botón que lo resuelva.
 - La galaxia sale distinta en cada viaje (`Galaxia.formar`, formas en `DatosEspacio.FORMAS`): todo debe alcanzarse con la vela
@@ -73,4 +79,8 @@ mover y defender tropas: en la 0.6.1 se arrastran, hay alertas, práctica y cons
 En la 0.6.2, por pedido suyo, la ciudad la gana quien tenga a todas las naciones, aliadas o conquistadas (`cuenta`, `requisito`, `confianza` en `naciones.gd`), y se quitó el Proyecto Estrella. En la 0.7.0 llegó el espacio (aún sin que René lo pruebe): vuelas tu nave viva dentro de cada sistema, saltas por un mapa
 de estrellas que cambia en cada partida, comercias, colonizas y cuidas mundos, peleas con polillas que se comen la luz,
 rémoras y guardias, y sigues seis rastros hasta el Jardín, donde siembras otra especie que empieza en el mar con tu regalo.
+En la 0.8.0, por pedido suyo (no lo entendía al principio): el espacio tiene guías cortas, tira de recursos que se toca,
+ficha y rasgos de cada mundo, y minijuegos opcionales para sacar recursos o acelerar. La tierra tiene panel nuevo arriba,
+clima por zona y plantas cercanas, y es un poco más difícil (hambre, daño y un cazador más desde la generación 5).
+La ciudad: tocar la banderita escoge las tropas, y el zoom tiene tres alturas con dos dedos.
 Pendiente: nombre definitivo, quitar el botón de saltar etapa, anuncios y compra para quitarlos.

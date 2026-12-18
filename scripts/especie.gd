@@ -128,7 +128,7 @@ func dano_recibido(d: float) -> float:
 
 func hambre() -> float:
 	if etapa == "tierra":
-		return 0.35 + 0.05 * gen_tierra
+		return 0.38 + 0.055 * gen_tierra
 	return Datos.HAMBRE + Datos.HAMBRE_POR_GENERACION * (generacion - 1)
 
 func prob_alfa() -> float:

@@ -88,6 +88,7 @@ func abrir() -> void:
 		o.queue_free()
 		await get_tree().process_frame
 	o = load("res://escenas/naciones.tscn").instantiate()
+	o.hechos["guia_tropas"] = true
 	add_child(o)
 
 

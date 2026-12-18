@@ -9,6 +9,7 @@ signal acabo(ganaste: bool, como: String)
 
 const D := preload("res://scripts/datos_naciones.gd")
 const LEJOS := 3.0
+const ESCALAS := [1.0, 2.0, 3.0]       ## De cerca, a media altura y todo el continente
 
 var c: Continente
 var s: Naciones
@@ -44,6 +45,8 @@ var _t_rutas := 0.0
 var _balas: Array = []                ## [de, a, t, dura, color]
 var _humo := 0.0
 var _respaldo := 0
+var _dedos := {}                      ## Dedos en la pantalla: índice -> posición
+var _pellizco := {}                   ## Mientras hay dos dedos: {d (distancia), m (punto medio)}
 
 
 func _ready() -> void:
@@ -58,6 +61,7 @@ func _ready() -> void:
 	c = Continente.new(Especie.semilla if practica == null else Practica.SEMILLA)
 	c.pintar()
 	_adorno = {1.0: c.adornos(1), LEJOS: c.adornos(3)}
+	_adorno[2.0] = c.adornos(2)
 	for n in ResourceLoader.list_directory("res://arte/naciones"):
 		if n.ends_with(".png"):
 			_tex[n.trim_suffix(".png")] = load("res://arte/naciones/" + n)
@@ -370,23 +374,86 @@ func acercar(si: bool, p := Vector2.INF) -> void:
 		_cam_f = p
 
 
+## Un paso más cerca o más lejos. Lo que está bajo `ancla` (en la pantalla) se queda en su lugar.
+func zoom_paso(dentro: bool, ancla := Vector2.INF) -> bool:
+	var i := ESCALAS.find(esc)
+	if i < 0:
+		i = ESCALAS.size() - 1
+	var j := clampi(i + (-1 if dentro else 1), 0, ESCALAS.size() - 1)
+	if j == i:
+		return false
+	if ancla == Vector2.INF:
+		ancla = vista * 0.5
+	var punto := ancla * esc + cam
+	esc = ESCALAS[j]
+	_cambio = 0.6
+	_cam_va = Vector2.INF
+	_cam_f = punto - ancla * esc + vista * 0.5 * esc
+	hechos["zoom"] = true
+	Sonido.tocar("toque", 1.3 if dentro else 0.8)
+	return true
+
+
 func _unhandled_input(ev: InputEvent) -> void:
 	if congelado or get_tree().paused:
+		return
+	if not _pellizco.is_empty():
 		return
 	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed:
 		_apretado = true
 		_arrastre = false
 		_desde = ev.position
 		_tomada = _tropas_en(ev.position) if modo == "" else -1
+	elif ev is InputEventMouseButton and ev.pressed and ev.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		zoom_paso(ev.button_index == MOUSE_BUTTON_WHEEL_UP, ev.position)
 	elif ev is InputEventMagnifyGesture:
-		if ev.factor > 1.04 and esc > 1.5:
-			acercar(true, ev.position * esc + cam)
-		elif ev.factor < 0.96 and esc < 1.5:
-			acercar(false)
+		if ev.factor > 1.04 or ev.factor < 0.96:
+			zoom_paso(ev.factor > 1.0, ev.position)
+
+
+## Con dos dedos: juntarlos aleja y separarlos acerca; moverlos juntos mueve el mapa.
+func _dos_dedos(ev: InputEvent) -> bool:
+	if ev is InputEventScreenTouch:
+		if ev.pressed:
+			_dedos[ev.index] = ev.position
+		else:
+			_dedos.erase(ev.index)
+		if _dedos.size() >= 2 and _pellizco.is_empty() and not congelado and not get_tree().paused:
+			var l := _dedos.values()
+			_pellizco = {"d": maxf(l[0].distance_to(l[1]), 1.0), "m": (l[0] + l[1]) * 0.5}
+			_apretado = false
+			_arrastre = false
+			if modo == "arrastrar":
+				modo = ""
+			sobre = -1
+		elif _dedos.is_empty():
+			_pellizco = {}
+		return not _pellizco.is_empty()
+	if ev is InputEventScreenDrag:
+		_dedos[ev.index] = ev.position
+		if _pellizco.is_empty() or _dedos.size() < 2:
+			return not _pellizco.is_empty()
+		var l := _dedos.values()
+		var d: float = maxf(l[0].distance_to(l[1]), 1.0)
+		var m: Vector2 = (l[0] + l[1]) * 0.5
+		_cam_va = Vector2.INF
+		_cam_f -= (m - _pellizco["m"]) * esc
+		_pellizco["m"] = m
+		var k: float = d / _pellizco["d"]
+		if (k > 1.3 or k < 0.77) and zoom_paso(k > 1.0, m):
+			_pellizco["d"] = d
+		elif k > 1.3 or k < 0.77:
+			_pellizco["d"] = d
+		return true
+	return not _pellizco.is_empty()
 
 
 ## El resto del gesto se atiende antes que los botones, para no perderlo si el dedo pasa sobre uno.
 func _input(ev: InputEvent) -> void:
+	if _dos_dedos(ev):
+		if ev is InputEventScreenDrag or ev is InputEventMouseMotion:
+			get_viewport().set_input_as_handled()
+		return
 	if not _apretado:
 		return
 	if congelado or get_tree().paused:
@@ -400,6 +467,8 @@ func _input(ev: InputEvent) -> void:
 			sobre = -1
 			if r >= 0 and r != de:
 				ordenar(de, r)
+		elif not _arrastre and _tomada >= 0 and modo == "":
+			panel.mover_desde(_tomada)                 # Tocar tu banderita: ya escogiste las tropas
 		elif not _arrastre:
 			_tocar(ev.position * esc + cam)
 		get_viewport().set_input_as_handled()
@@ -443,7 +512,7 @@ func puesto_bandera(r: int) -> Vector2:
 ## La región cuyas tropas (tuyas) están bajo el dedo, o -1.
 func _tropas_en(p: Vector2) -> int:
 	var mejor := -1
-	var d := 13.0 if esc > 1.5 else 34.0
+	var d := 18.0 if esc > 1.5 else 34.0
 	for r in s.reg.size():
 		if s.reg[r]["dueno"] == 0 and not s.tropas_de(r, 0).is_empty():
 			var q := puesto_bandera(r) + (Vector2(5, 0) if esc > 1.5 else Vector2(0, 14))
@@ -722,6 +791,11 @@ func _linea_ruta(ruta: Array, col: Color, desde := 0.0) -> void:
 
 ## Mientras se arrastra: la flecha hasta donde está el dedo y lo que pasaría al soltar.
 func _dibujar_orden() -> void:
+	if modo == "mover" and de >= 0:                # Las tropas escogidas brillan
+		var q := puesto_bandera(de) + (Vector2(6, 0) if esc > 1.5 else Vector2(0, 14))
+		var r := 11.0 + sin(tiempo * 6.0) * 1.5
+		for i in 20:
+			Cuerpo.px(_capa, q + Vector2.from_angle(TAU * i / 20.0 + tiempo) * r, Color("fff3b0"), 2.0)
 	if modo != "arrastrar":
 		return
 	var l := s.tropas_de(de, 0)

@@ -587,6 +587,7 @@ func abrir_mapa() -> void:
 		m.queue_free()
 		await get_tree().process_frame
 	m = load("res://escenas/naciones.tscn").instantiate()
+	m.hechos["guia_tropas"] = true
 	add_child(m)
 	await cuadros(2)
 
@@ -1031,6 +1032,37 @@ func tropas() -> void:
 		suelo.x += 20
 	await _gesto(suelo, suelo + Vector2(24 if m._cam_f.x > 500.0 else -24, 0))
 	ok(s.marchas.is_empty() and m._cam_f != antes, "fuera de una banderita, arrastrar mueve el mapa")
+	m.centrar(m.c.lugares[otra])
+	m._cam_f = m.c.lugares[otra]
+	await cuadros(2)
+	var pb := m.puesto_bandera(otra) + Vector2(4, 0)
+	await _gesto(pb, pb)
+	ok(m.modo == "mover" and m.de == otra, "tocar tu banderita escoge esas tropas")
+	m.modo = ""
+	m.esc = MapaNaciones.LEJOS
+	ok(m.zoom_paso(true) and m.esc == 2.0 and m.zoom_paso(true) and m.esc == 1.0 and not m.zoom_paso(true), "se acerca paso a paso: lejos, a media altura y de cerca")
+	m.esc = MapaNaciones.LEJOS
+	var dd := [InputEventScreenTouch.new(), InputEventScreenTouch.new()]
+	for i in 2:
+		dd[i].index = i
+		dd[i].pressed = true
+		dd[i].position = Vector2(140 + i * 40, 90)
+		m._input(dd[i])
+	for k in 8:
+		var ar := InputEventScreenDrag.new()
+		ar.index = 1
+		ar.position = Vector2(180 + k * 14, 90)
+		m._input(ar)
+	var cerca_e := m.esc
+	for k in 12:
+		var ar := InputEventScreenDrag.new()
+		ar.index = 1
+		ar.position = Vector2(270 - k * 10, 90)
+		m._input(ar)
+	for i in 2:
+		dd[i].pressed = false
+		m._input(dd[i])
+	ok(cerca_e < MapaNaciones.LEJOS and m.esc > cerca_e and m._pellizco.is_empty(), "con dos dedos: separar acerca y juntar aleja")
 	m.ordenar(otra, lejos)
 	ok(m.panel._cual == "guerra" and s.marchas.is_empty(), "sin guerra, primero pregunta")
 	m.panel.cerrar()
@@ -1353,7 +1385,59 @@ func espacio() -> void:
 	for t in ["colonia", "cuidar", "puerto"]:
 		e.panel._pestana_ver(t)
 		await cuadros(1)
+
+	print("Minijuegos, rasgos y guías")
+	var rasgos := {}
+	var fijo := true
+	for q in g.estrellas.size():
+		for pl in g.estrellas[q]["planetas"]:
+			rasgos[g.rasgo_mundo(pl)] = true
+			fijo = fijo and g.rasgo_mundo(pl) == g.rasgo_mundo(pl.duplicate(true))
+	ok(fijo, "el rasgo de un mundo no cambia")
+	ok(rasgos.size() >= 5, "hay mundos con rasgos distintos: %s" % ", ".join(rasgos.keys()))
+	e.panel._pestana_ver("colonia")
+	await cuadros(1)
+	await _pulsar(e.panel, "Impulsar")
+	ok(e.panel._cual == "mini" and e.panel._mini != null and e.panel._mini.modo == "ritmo", "en tu colonia se juega A tiempo para impulsarla")
+	var l1: float = g.nave["lumen"]
+	var h1: float = pc["colonia"]["hay"]
+	e.panel._mini.resolver(5)
+	await cuadros(2)
+	ok(e.panel._cual == "premio" and g.nave["lumen"] > l1 and pc["colonia"]["hay"] > h1 and g.espera_mini(pc["colonia"], "impulso") > 0, "acertar adelanta el trabajo de la colonia, y hay que esperar para repetir")
+	await _pulsar(e.panel, "Seguir")
+	ok(e.panel._cual == "mundo" and e.panel._pestana == "colonia", "y se vuelve al mundo")
+	var pm: Dictionary = g.estrellas[g.casa]["planetas"][2]
+	pm["calor"] = 10.0
+	var hm := g.habitable(pm)
+	ok(g.cuidar_a_mano(pm, 5) > 0.0 and g.habitable(pm) > hm and pm["calor"] > 10.0, "cuidar a mano acerca el mundo sin gastar")
+	g.nave["carga"] = {"hielo": 0, "metal": 0, "esporas": 0, "gas": 0, "cristal": 0}
+	pm.erase("mini")
+	var x0 := g.premio_mini(pm, 15, 2)
+	ok(x0["n"] >= 5 and x0["nv"] == 2 and g.espera_mini(pm, "mini") > 0, "excavar bien saca más que recoger, y lo escondido")
 	await _pulsar(e.panel, "Despegar")
+	e.panel.abrir_recursos()
+	await cuadros(1)
+	ok(e.panel._cual == "recursos" and e.hechos.has("recursos"), "se ven tus recursos y de dónde sale cada uno")
+	e.panel.cerrar()
+	e.set_meta("guia", true)
+	e.hechos.erase("guia_inicio")
+	e.panel.guia("inicio")
+	await cuadros(1)
+	ok(e.panel._guia != null and e.get_tree().paused, "la guía sale y pausa")
+	for i in 3:
+		await _pulsar(e.panel._guia, "Siguiente") or await _pulsar(e.panel._guia, "Entendido")
+	await cuadros(1)
+	ok(e.panel._guia == null and not e.get_tree().paused and e.hechos.has("guia_inicio"), "y se cierra tras sus páginas, una sola vez")
+	e.remove_meta("guia")
+	for m in ["excavar", "atrapar", "ritmo"]:
+		var mj := Minijuego.crear(m, pm, "metal", "cristal")
+		add_child(mj)
+		mj.empezar()
+		for i in 40:
+			mj._tocar(Vector2(randf() * 250, randf() * 110))
+			await cuadros(1)
+		mj.queue_free()
+	ok(true, "los tres minijuegos se juegan sin errores")
 
 	print("Pelear")
 	var sp := -1

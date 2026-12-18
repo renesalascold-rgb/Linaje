@@ -75,6 +75,12 @@ func _ready() -> void:
 		_poblar(130.0, 380.0)
 	for i in MAX_MOTAS:
 		_nueva_mota(20.0, 260.0)
+	var capa_amb := CanvasLayer.new()
+	capa_amb.layer = 2
+	add_child(capa_amb)
+	var amb := AmbienteTierra.new()
+	amb.o = self
+	capa_amb.add_child(amb)
 	hud = HudTierra.new()
 	hud.o = self
 	add_child(hud)
@@ -614,7 +620,7 @@ func _poblar(a: float, b: float) -> void:
 	for e in seres:
 		cazadores += int(e.caza())
 		sociales += int(e.social())
-	var tope := (1 if tiempo > 20.0 or Especie.gen_tierra > 1 else 0) + int(Especie.gen_tierra > 1) + int(Especie.gen_tierra > 3) + int(Especie.gen_tierra > 5) + int(z > 0) + int(z > 2) + int(noche > 0.6)
+	var tope := (1 if tiempo > 20.0 or Especie.gen_tierra > 1 else 0) + int(Especie.gen_tierra > 1) + int(Especie.gen_tierra > 3) + int(Especie.gen_tierra > 4) + int(Especie.gen_tierra > 5) + int(z > 0) + int(z > 2) + int(noche > 0.6)
 	for t in Terreno.N_ZONAS:
 		if Especie.arboles[t] and absf(terreno.arboles[t].x - x) < 170.0:
 			tope = 0                          # Junto a un árbol encendido hay paz

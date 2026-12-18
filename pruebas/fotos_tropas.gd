@@ -41,6 +41,7 @@ func _ready() -> void:
 	Especie.tribu = {"clanes": ["aliado", "aliado", "dominado", "libre", "aliado", "aliado", "dominado"].map(func(e): return {"estado": e}), "tradiciones": {"canto": 2}}
 	Especie.fundar_ciudad()
 	o = load("res://escenas/naciones.tscn").instantiate()
+	o.hechos["guia_tropas"] = true
 	add_child(o)
 	o.s._prox_suceso = 999.0
 	o.s.libre = true
@@ -112,10 +113,30 @@ func _ready() -> void:
 	await pasar(0.3)
 	await foto("t12_pausa")
 	o.panel.cerrar()
+	o.esc = 2.0
+	o._cam_f = o.c.lugares[a]
+	await pasar(0.8)
+	await foto("t13_media_altura")
+	o.panel.mover_desde(a)
+	await pasar(0.5)
+	await foto("t14_escoger_tocando")
+	o.modo = ""
+	o.panel.guia_tropas()
+	await pasar(0.6)
+	await foto("t15_guia_tropas")
+	for g in o.panel.get_children():
+		if g is Guia:
+			g._siguiente()
+	await pasar(0.6)
+	await foto("t16_guia_zoom")
+	for g in o.panel.get_children():
+		if g is Guia:
+			g.cerrar()
 	o.queue_free()
 	await get_tree().process_frame
 	MapaNaciones.practicar = true
 	o = load("res://escenas/naciones.tscn").instantiate()
+	o.hechos["guia_tropas"] = true
 	add_child(o)
 	await pasar(1.3)
 	await foto("p01")
