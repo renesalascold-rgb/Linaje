@@ -1,7 +1,7 @@
 class_name Minijuego
 extends Control
 ## Minijuegos cortos para quien quiera trabajar en vez de esperar:
-## "excavar" (tocar las vetas), "atrapar" (mover la red) y "ritmo" (tocar a tiempo).
+## "excavar" (tocar las vetas), "atrapar" (mover la red), "ritmo" (tocar a tiempo) y "regatear" (a tiempo, en el mercado).
 ## Al acabar avisa con `terminado(aciertos, raros)`; la ventana que lo abre reparte el premio.
 
 signal terminado(aciertos: int, raros: int)
@@ -22,7 +22,8 @@ var queda := 0.0
 var aciertos := 0
 var raros := 0
 var fallos := 0
-var marcas: Array = []                ## En "ritmo": true o false por ronda
+var marcas: Array = []                ## En "ritmo" y "regatear": true o false por ronda
+var rondas := RONDAS
 
 var _t := 0.0
 var _cosas: Array = []                ## {p, v, vida, max, que ("bien", "raro" o "malo"), f}
@@ -51,7 +52,13 @@ static func crear(m: String, mundo: Dictionary, b0: String, v0: String) -> Minij
 	x.b = t["b"]
 	x.c = t["c"]
 	x._rng.seed = int(mundo.get("semilla", 1)) * 13 + Time.get_ticks_msec()
+	if m == "regatear":
+		x.rondas = 3
 	return x
+
+
+func a_tiempo() -> bool:
+	return modo in ["ritmo", "regatear"]
 
 
 func _ready() -> void:
@@ -101,8 +108,8 @@ func _process(delta: float) -> void:
 		match modo:
 			"excavar": _excavar(delta)
 			"atrapar": _atrapar(delta)
-			"ritmo": _ritmo(delta)
-		if modo != "ritmo":
+			"ritmo", "regatear": _ritmo(delta)
+		if not a_tiempo():
 			queda -= delta
 			if queda <= 0.0:
 				_acabar()
@@ -117,7 +124,7 @@ func _acabar() -> void:
 	estado = "fin"
 	_cosas.clear()
 	_fin_t = 1.0
-	Sonido.tocar("evolucion" if aciertos >= 8 or modo == "ritmo" and aciertos >= 3 else "lista")
+	Sonido.tocar("evolucion" if aciertos >= 8 or a_tiempo() and aciertos >= 3 else "lista")
 
 
 # ==================== Excavar ====================
@@ -168,7 +175,7 @@ func _atrapar(d: float) -> void:
 
 # ==================== A tiempo ====================
 func _nueva_zona() -> void:
-	var ancho := lerpf(0.26, 0.13, float(marcas.size()) / RONDAS)
+	var ancho := lerpf(0.26, 0.13, float(marcas.size()) / rondas) * (0.85 if modo == "regatear" else 1.0)
 	var x := _rng.randf_range(0.08, 0.92 - ancho)
 	_zona = Vector2(x, x + ancho)
 	_ronda_t = 0.0
@@ -178,7 +185,7 @@ func _ritmo(d: float) -> void:
 	if _pausa > 0.0:
 		_pausa -= d
 		return
-	var vel := lerpf(0.85, 1.55, float(marcas.size()) / RONDAS)
+	var vel := lerpf(0.85, 1.55, float(marcas.size()) / rondas) * (1.15 if modo == "regatear" else 1.0)
 	_aguja += _sentido * vel * d
 	if _aguja >= 1.0 or _aguja <= 0.0:
 		_aguja = clampf(_aguja, 0.0, 1.0)
@@ -193,17 +200,17 @@ func _marcar(bien_: bool) -> void:
 	var p := Vector2(25 + _aguja * 200.0, 50)
 	if bien_:
 		aciertos += 1
-		Sonido.tocar("lista", 1.0 + aciertos * 0.08)
+		Sonido.tocar("moneda" if modo == "regatear" else "lista", 1.0 + aciertos * 0.08)
 		Especie.vibrar(20)
-		_letrero(p, ["¡Bien!", "¡Justo!", "¡Eso!"][aciertos % 3], Color("9dff9a"))
+		_letrero(p, ("-%d%%" % (aciertos * D.REBAJA)) if modo == "regatear" else ["¡Bien!", "¡Justo!", "¡Eso!"][aciertos % 3], Color("9dff9a"))
 		for i in 10:
 			_chispa(p, Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(20, 60), Color("9dff9a"))
 	else:
 		fallos += 1
 		Sonido.tocar("golpe", 1.2)
-		_letrero(p, "Casi", Color("ffb27a"))
+		_letrero(p, "No se dejó" if modo == "regatear" else "Casi", Color("ffb27a"))
 		_temblor = 2.0
-	if marcas.size() >= RONDAS:
+	if marcas.size() >= rondas:
 		_acabar()
 	else:
 		_pausa = 0.35
@@ -238,7 +245,7 @@ func _tocar(p: Vector2) -> void:
 	if estado != "juego":
 		return
 	match modo:
-		"ritmo":
+		"ritmo", "regatear":
 			if _pausa <= 0.0:
 				_marcar(_aguja >= _zona.x - 0.015 and _aguja <= _zona.y + 0.015)
 		"atrapar":
@@ -303,13 +310,14 @@ func _draw() -> void:
 		"excavar": _dibujar_excavar()
 		"atrapar": _dibujar_atrapar()
 		"ritmo": _dibujar_ritmo()
+		"regatear": _dibujar_regatear()
 	for x in _chispas:
 		Cuerpo.px(self, x["p"], Color(x["c"], clampf(x["t"] * 3.0, 0.0, 1.0)), 2.0)
 	for x in _letreros:
 		Interfaz.texto(self, x["p"], x["texto"], Color(x["c"], clampf(x["t"] * 2.0, 0.0, 1.0)), HORIZONTAL_ALIGNMENT_CENTER)
 	draw_set_transform(Vector2.ZERO)
 	# Tiempo y cuenta
-	if modo != "ritmo":
+	if not a_tiempo():
 		draw_rect(Rect2(0, 0, TAM.x, 3), Color(Interfaz.NOCHE, 0.8))
 		var k := clampf(queda / D.MINI_DURA, 0.0, 1.0) if estado == "juego" else (1.0 if estado == "listo" else 0.0)
 		draw_rect(Rect2(0, 0, roundf(TAM.x * k), 3), Color("ffd166") if k > 0.25 else Color("ff8f9c"))
@@ -413,7 +421,28 @@ func _dibujar_ritmo() -> void:
 		for k in 3:
 			var p := Vector2(60 + k * 65, TAM.y - 20)
 			Interfaz.icono(self, p, ["sol", "gota", "aire"][k], 2.0)
-	# La barra
+	_barra_tiempo()
+	Interfaz.texto(self, Vector2(TAM.x * 0.5, 74), "%d de %d" % [aciertos, rondas], Interfaz.SUAVE, HORIZONTAL_ALIGNMENT_CENTER)
+
+
+## El puesto del mercado: cada acierto baja lo que te cobran y sube lo que te pagan.
+func _dibujar_regatear() -> void:
+	draw_rect(Rect2(Vector2.ZERO, TAM), Color("1e1630"))
+	for i in int(TAM.x / 14.0) + 1:              # El toldo
+		draw_rect(Rect2(i * 14, 0, 14, 9), Color("ff8fb0") if i % 2 == 0 else Color("fff3d6"))
+		Cuerpo.disco(self, Vector2(i * 14 + 7, 9), 7.0, Color("ff8fb0") if i % 2 == 0 else Color("fff3d6"))
+	draw_rect(Rect2(0, TAM.y - 22, TAM.x, 22), Color("5a3a44"))
+	draw_rect(Rect2(0, TAM.y - 22, TAM.x, 2), Color("8a5a5a"))
+	for i in 5:
+		Interfaz.icono(self, Vector2(24 + i * 46, TAM.y - 18), D.BIENES[i], 1.0)
+	for i in aciertos * 2:                        # Monedas que te ahorras
+		Interfaz.icono(self, Vector2(TAM.x - 22 - (i % 3) * 7, TAM.y - 32 - int(i / 3.0) * 5), "lumen")
+	_barra_tiempo()
+	var t := "Te dejan %d%% mejor" % (aciertos * D.REBAJA) if aciertos > 0 else "Precio de siempre"
+	Interfaz.texto(self, Vector2(TAM.x * 0.5, 74), t, Color("ffd166") if aciertos > 0 else Interfaz.SUAVE, HORIZONTAL_ALIGNMENT_CENTER)
+
+
+func _barra_tiempo() -> void:
 	var x0 := 25.0
 	var w := 200.0
 	var y := 44.0
@@ -425,11 +454,10 @@ func _dibujar_ritmo() -> void:
 	draw_rect(Rect2(ax - 1, y - 4, 2, 18), Color.WHITE)
 	Cuerpo.tri(self, Vector2(ax, y - 4), Vector2(ax - 4, y - 9), Vector2(ax + 4, y - 9), Color.WHITE)
 	# Las rondas
-	for i in RONDAS:
-		var p := Vector2(TAM.x * 0.5 - (RONDAS - 1) * 7 + i * 14, 24)
+	for i in rondas:
+		var p := Vector2(TAM.x * 0.5 - (rondas - 1) * 7 + i * 14, 24)
 		var col := Interfaz.LINEA
 		if i < marcas.size():
 			col = Color("9dff9a") if marcas[i] else Color("ff8f9c")
 		Cuerpo.disco(self, p, 4.0, Interfaz.NOCHE)
 		Cuerpo.disco(self, p, 3.0, col)
-	Interfaz.texto(self, Vector2(TAM.x * 0.5, 74), "%d de %d" % [aciertos, RONDAS], Interfaz.SUAVE, HORIZONTAL_ALIGNMENT_CENTER)

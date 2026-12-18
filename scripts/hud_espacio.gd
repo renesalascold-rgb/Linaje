@@ -860,7 +860,14 @@ func _ver_mercado(p: Dictionary) -> void:
 		h.add_child(cp)
 		h.add_child(vd)
 		v.add_child(h)
-	v.add_child(Interfaz.rotulo("Verde: lo venden barato. Amarillo: lo pagan bien.", Interfaz.SUAVE, 8, false, 164))
+	var tr := g.trato(g.aqui)
+	if tr > 0.0:
+		v.add_child(Interfaz.rotulo("Regateaste: %d%% mejor por %d ciclos" % [roundi(tr * 100.0), g.trato_queda(g.aqui)], Color("ffd166"), 8, false, 164))
+	else:
+		v.add_child(Interfaz.rotulo("Verde: lo venden barato. Amarillo: lo pagan bien.", Interfaz.SUAVE, 8, false, 164))
+	var esp := g.espera_mini(e, "regateo")
+	var rg := _boton("Regatear" if esp == 0 else "Regatear %d" % esp, abrir_mini.bind("regatear", "regateo"), true, 74, 18)
+	rg.disabled = esp > 0
 	var t := _boton("Vender todo", func():
 		var n := 0
 		for b in D.BIENES:
@@ -868,9 +875,9 @@ func _ver_mercado(p: Dictionary) -> void:
 		if n > 0:
 			Sonido.tocar("moneda")
 			o.hechos["vender"] = true
-		_otra_vez(), false, 90, 18)
+		_otra_vez(), false, 86, 18)
 	t.disabled = g.cargado() == 0
-	_fila(v, [t])
+	_fila(v, [t, rg])
 
 
 # --- Hablar con un pueblo ---
@@ -1181,7 +1188,7 @@ func abrir_mini(modo: String, para: String) -> void:
 	var p: Dictionary = g.estrellas[g.aqui]["planetas"][k]
 	var pes := _pestana
 	var v := _abrir("mini", 3)
-	var nom: String = {"mini": D.MINI[modo]["nombre"], "impulso": "Impulsar tu colonia", "mano": "Cuidar a mano"}[para]
+	var nom: String = {"mini": D.MINI[modo]["nombre"], "impulso": "Impulsar tu colonia", "mano": "Cuidar a mano", "regateo": "Regatear con " + D.PUEBLOS[maxi(p["pueblo"], 0)]["corto"]}[para]
 	_titulo(v, nom + " · " + D.PLANETAS[p["tipo"]]["nombre"], Color("ffd166"), func():
 		_pestana = pes
 		abrir_mundo(k))
@@ -1200,7 +1207,7 @@ func abrir_mini(modo: String, para: String) -> void:
 func _premio_mini(para: String, p: Dictionary, a: int, r: int, k: int, pes: String) -> void:
 	var g := o.g
 	var lineas := []
-	var bueno := a >= (3 if para != "mini" else 8)
+	var bueno := a >= ({"mini": 8, "regateo": 2}.get(para, 3) as int)
 	match para:
 		"mini":
 			var x := g.premio_mini(p, a, r)
@@ -1219,6 +1226,13 @@ func _premio_mini(para: String, p: Dictionary, a: int, r: int, k: int, pes: Stri
 				lineas.append([g.bien_de(p), "+%d de %s para recoger" % [x["hay"], D.NOMBRE_BIEN[g.bien_de(p)].to_lower()]])
 			if x["gente"] >= 0.1:
 				lineas.append(["gente", "+%.1f de gente" % x["gente"]])
+		"regateo":
+			var x := g.regatear(g.aqui, a)
+			if a > 0:
+				lineas.append(["lumen", "Compras %d%% más barato aquí" % roundi(x * 100.0)])
+				lineas.append(["bienes", "y vendes %d%% más caro, por %d ciclos" % [roundi(x * 100.0), D.MINI_ESPERA]])
+			else:
+				lineas.append(["triste", "No te bajaron nada esta vez"])
 		"mano":
 			var x := g.cuidar_a_mano(p, a)
 			o.hechos["cuidar"] = true

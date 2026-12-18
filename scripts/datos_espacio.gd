@@ -158,10 +158,12 @@ const NIVEL_COLONIA := [[0.0, "Campamento"], [4.0, "Poblado"], [8.0, "Ciudad"]]
 # --- Minijuegos: para quien quiera trabajar en vez de esperar ---
 const MINI_DURA := 15.0               ## Segundos que dura excavar o atrapar
 const MINI_ESPERA := 8.0              ## Ciclos para volver a jugar en el mismo mundo
+const REBAJA := 6                     ## Por ciento que se gana al regatear con cada acierto
 const MINI := {
 	"excavar": {"nombre": "Excavar", "como": "Toca las vetas que brillan antes de que se apaguen. No toques las polillas."},
 	"atrapar": {"nombre": "Atrapar gas", "como": "Arrastra el dedo para mover la red. Atrapa las burbujas y esquiva las rocas."},
 	"ritmo": {"nombre": "A tiempo", "como": "Toca cuando la aguja pase por la zona verde. Son cinco intentos."},
+	"regatear": {"nombre": "Regatear", "como": "Toca cuando la aguja pase por la zona verde. Son tres intentos: cada acierto te deja comprar 6% más barato y vender 6% más caro aquí, por unos ciclos."},
 }
 
 ## Guías cortas que salen la primera vez. Cada página: título, texto y un dibujo.
@@ -172,7 +174,7 @@ const GUIAS := {
 		{"t": "Qué hacer", "x": "Sigue la flecha violeta. Cerca de un mundo aparece BAJAR: ahí comercias, cuidas mundos y juegas minijuegos para sacar recursos.", "d": "flecha"},
 	],
 	"mapa": [{"t": "Saltar a otra estrella", "x": "Toca una estrella y luego Saltar. El aro verde es hasta donde llegas. Cada salto gasta luz: se recarga cerca de una estrella.", "d": "mapa"}],
-	"mercado": [{"t": "Comerciar", "x": "Lo verde lo venden barato; lo amarillo lo pagan bien. Compra aquí y véndelo en otra estrella para ganar lumen.", "d": "mercado"}],
+	"mercado": [{"t": "Comerciar", "x": "Lo verde lo venden barato; lo amarillo lo pagan bien. Compra aquí y véndelo en otra estrella. Regatea para mejores precios.", "d": "mercado"}],
 	"puerto": [{"t": "Hacer crecer tu nave", "x": "Elige una parte y tócala para crecer. Pide lumen y metal; las mejores, cristal. La Vela te deja saltar más lejos.", "d": "nave"}],
 	"cuidar": [
 		{"t": "Cuidar un mundo", "x": "Cada mundo tiene calor, agua y aire. Acércalos a la raya blanca y se vuelve cómodo para tu especie.", "d": "cuidar"},

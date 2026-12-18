@@ -1207,6 +1207,7 @@ func tropas() -> void:
 
 
 # ==================== Espacio ====================
+const D_ESP := preload("res://scripts/datos_espacio.gd")
 var e: Espacio
 
 
@@ -1406,6 +1407,24 @@ func espacio() -> void:
 	ok(e.panel._cual == "premio" and g.nave["lumen"] > l1 and pc["colonia"]["hay"] > h1 and g.espera_mini(pc["colonia"], "impulso") > 0, "acertar adelanta el trabajo de la colonia, y hay que esperar para repetir")
 	await _pulsar(e.panel, "Seguir")
 	ok(e.panel._cual == "mundo" and e.panel._pestana == "colonia", "y se vuelve al mundo")
+	var zr: int = g.pueblos[0]["casa"]
+	var aqui0 := g.aqui
+	g.aqui = zr
+	var pc0 := g.precio_compra(zr, "metal")
+	var pv0 := g.precio_venta(zr, "metal")
+	ok(g.regatear(zr, 3) > 0.15 and g.precio_compra(zr, "metal") < pc0 and g.precio_venta(zr, "metal") > pv0 and g.espera_mini(g.estrellas[zr], "regateo") > 0, "regatear abarata lo que compras y sube lo que vendes")
+	ok(g.trato_queda(zr) == D_ESP.MINI_ESPERA, "el trato dura unos ciclos")
+	g.estrellas[zr]["trato"]["hasta"] = g.ciclo - 0.1
+	ok(g.trato(zr) == 0.0 and g.trato_queda(zr) == 0, "y luego se acaba")
+	var mr := Minijuego.crear("regatear", g.estrellas[zr]["planetas"][0], "metal", "cristal")
+	add_child(mr)
+	mr.empezar()
+	for i in 3:
+		mr._pausa = 0.0
+		mr._tocar(Vector2.ZERO)
+	ok(mr.estado == "fin" and mr.marcas.size() == 3, "regatear son tres intentos")
+	mr.queue_free()
+	g.aqui = aqui0
 	var pm: Dictionary = g.estrellas[g.casa]["planetas"][2]
 	pm["calor"] = 10.0
 	var hm := g.habitable(pm)

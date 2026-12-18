@@ -28,7 +28,7 @@ Para ahorrar: leer solo los archivos de la tarea. No abrir `arte/`, `sonido/` ni
   rastros, consejos, final), `controles_espacio.gd` (palanca, disparo, impulso, don), `mapa_estelar.gd`, `horizonte.gd` (vista
   al bajar a un mundo), `cuerpo_nave.gd` (la nave viva y los enemigos), `demo_espacio.gd` (animaciones de partes y edificios),
   `sombreadores/espacio.gdshader` y `planeta.gdshader`, `herramientas/generar_sonidos_espacio.py`.
-- Espacio, lo de la 0.8: `minijuego.gd` (Excavar, Atrapar gas y A tiempo; el premio lo reparte `Galaxia.premio_mini`,
+- Espacio, lo de la 0.8: `minijuego.gd` (Excavar, Atrapar gas, A tiempo y Regatear; el premio lo reparte `Galaxia.premio_mini`, `regatear`,
   `impulsar` y `cuidar_a_mano`), `guia.gd` (guías cortas con dibujo; también la de tropas de la ciudad), rasgos de cada
   mundo en `Galaxia.rasgo_mundo` (salen de su semilla, no se guardan). Textos en `DatosEspacio.GUIAS`, `INFO`, `RASGOS`, `MINI`.
 - Tierra: `ambiente_tierra.gd` dibuja el clima de cada zona y las plantas cercanas (encima del mundo, debajo de la interfaz).

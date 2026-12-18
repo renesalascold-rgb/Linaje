@@ -637,10 +637,27 @@ func hay_mercado(s: int) -> bool:
 
 func precio_compra(s: int, g: String) -> int:
 	var r: float = pueblos[estrellas[s]["dueno"]]["rel"] if estrellas[s]["dueno"] >= 0 else 0.0
-	return maxi(roundi(D.PRECIO[g] * estrellas[s]["precio"][g] * (1.06 - clampf(r, -30, 80) * 0.0012)), 1)
+	return maxi(roundi(D.PRECIO[g] * estrellas[s]["precio"][g] * (1.06 - clampf(r, -30, 80) * 0.0012) * (1.0 - trato(s))), 1)
 
 func precio_venta(s: int, g: String) -> int:
-	return maxi(roundi(D.PRECIO[g] * estrellas[s]["precio"][g] * 0.92), 1)
+	return maxi(roundi(D.PRECIO[g] * estrellas[s]["precio"][g] * 0.92 * (1.0 + trato(s))), 1)
+
+## Lo que se ganó regateando en ese mercado (0.06 por acierto), mientras dure.
+func trato(s: int) -> float:
+	var t: Dictionary = estrellas[s].get("trato", {})
+	return t.get("k", 0.0) if ciclo < t.get("hasta", -1.0) else 0.0
+
+## Ciclos que le quedan al trato de ese mercado.
+func trato_queda(s: int) -> int:
+	return maxi(ceili(estrellas[s].get("trato", {}).get("hasta", -1.0) - ciclo), 0) if trato(s) > 0.0 else 0
+
+func regatear(s: int, aciertos: int) -> float:
+	var e: Dictionary = estrellas[s]
+	e["regateo"] = ciclo
+	var k := aciertos * D.REBAJA / 100.0
+	if k > trato(s):
+		e["trato"] = {"k": k, "hasta": ciclo + D.MINI_ESPERA}
+	return k
 
 func comprar(g: String, n := 1) -> int:
 	var e: Dictionary = estrellas[aqui]

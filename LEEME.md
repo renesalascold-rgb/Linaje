@@ -21,7 +21,8 @@ si te muerden salen espinas, si cantas sale una cresta.
   siembras y empieza una especie nueva en el mar, con un regalo tuyo. Pierdes si se apagan todos tus mundos.
   Guías cortas explican cada cosa la primera vez (y desde la pausa). Arriba, la tira de recursos se toca para ver de dónde
   sale cada uno. Cada mundo tiene una ficha: qué da, qué esconde y su rasgo (luna, vetas, suelo fértil, auroras o fósiles).
-  Minijuegos opcionales: Excavar y Atrapar gas sacan bienes; A tiempo impulsa una colonia o cuida un mundo sin gastar.
+  Minijuegos opcionales: Excavar y Atrapar gas sacan bienes; A tiempo impulsa una colonia o cuida un mundo sin gastar;
+  Regatear mejora 6% los precios de un mercado por cada acierto, durante unos ciclos.
 
 En la portada hay un botón para **saltar de etapa**, solo para probar: hay que quitarlo antes de publicar
 (`scripts/menu.gd`, junto a `_saltar`).
